@@ -74,12 +74,17 @@ class NotificationTest {
         val p = NotificationParser.parse(sbn(base().setContentTitle("민수").setContentText("x").build()))!!
         val reg = ReplyRegistry(c)
         assertFalse("액션을 모르면 실패를 알린다", reg.send(p.room, "네").ok)
-        reg.remember(p.room, p.reply!!)
+        reg.remember(p.room, p.roomName, p.reply!!)
         assertTrue(reg.send(p.room, "도착했어요").ok)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("도착했어요", got.toString())
+        assertTrue("보낸 뒤에도 세션이 남아 연속 답장이 된다", reg.send(p.room, "문 열어줘").ok)
+        shadowOf(Looper.getMainLooper()).idle(); assertEquals("문 열어줘", got.toString())
+        assertTrue(reg.sendByName("민수", "네")!!.ok); assertNull(reg.sendByName("민수2", "네"))
+        assertEquals("noSession", reg.send("다른 방", "네").code)
         p.reply!!.actionIntent.cancel()
-        assertFalse("취소된 답장 창은 실패로 알린다", reg.send(p.room, "네").ok)
+        assertEquals("취소된 답장 창은 실패로 알린다", "sessionClosed", reg.send(p.room, "네").code)
+        assertEquals("다음 알림 전까지 계속", "sessionClosed", reg.send(p.room, "네").code); assertNull(reg.sendByName("민수", "네"))
     }
 
     @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)

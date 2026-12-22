@@ -30,6 +30,8 @@ class BridgeEndToEndTest {
         override fun onMessage(msg: ChatMessage) { messages += msg }
         override fun onReplyResult(rid: String, result: ReplyResult) { results += rid to result }
         val avatars = CopyOnWriteArrayList<Pair<String, ByteArray>>()
+        @Volatile var slots: List<Slot>? = null
+        override fun onSlots(slots: List<Slot>) { this.slots = slots }
         override fun onAvatar(id: String, jpeg: ByteArray) { avatars += id to jpeg }
     }
 
@@ -41,6 +43,9 @@ class BridgeEndToEndTest {
     private lateinit var server: BridgeServer
     private val watch = Watch({ tcp.boundPort })
 
+    @Volatile private var slots = Slots().with(Slot(1, "가족방", enabled = true)).with(Slot(2, "꺼진 방"))
+    private val slotCalls = CopyOnWriteArrayList<String>()
+    @Volatile private var finish: ((ReplyResult) -> Unit)? = null
     private val photo = Crypto.random(5000)
     private fun newServer(port: Int = 0, handshakeMs: Long = 15_000, pairingMs: Long = 40_000) {
         tcp = TcpServerTransport(port)
@@ -49,6 +54,8 @@ class BridgeEndToEndTest {
                 replies += room to text
                 return if (room == "gone") ReplyResult("답장 창 없음") else ReplyResult.OK
             }
+            override fun slots() = this@BridgeEndToEndTest.slots.enabled
+            override fun onSlotSend(slot: Int, name: String, text: String, done: (ReplyResult) -> Unit) { slotCalls += "$slot|$name|$text"; finish = done }
             override fun avatar(id: String) = photo.takeIf { Avatar.id(it) == id }
             override fun onSessionsChanged(connected: List<BridgeServer.Peer>) {}
             override fun onTransportError(transport: String, message: String) = fail("$transport $message")
@@ -82,6 +89,25 @@ class BridgeEndToEndTest {
         await("답장 결과") { watch.results.size == 1 }
         assertTrue(watch.results[0].second.ok)
         assertEquals(listOf("room" to "도착했어요"), replies.toList())
+    }
+
+    @Test fun onlyEnabledSlotsReachTheWatchAndChangesArePushed() {
+        connect(); await("슬롯") { watch.slots != null }
+        assertEquals(listOf(1 to "가족방"), watch.slots!!.map { it.number to it.name })
+        slots = slots.with(Slot(2, "켠 방", enabled = true)); server.slotsChanged()
+        await("변경") { watch.slots!!.size == 2 }
+    }
+
+    @Test fun slotSendRunsOnceEvenAcrossReconnect() {
+        connect()
+        watch.client.slotSend("s1", 1, "가족방", " 출발했어 "); await("요청") { slotCalls.size == 1 }
+        server.disconnect("watch-0001")                       // 진행 중에 끊겨도
+        await("재접속", 15) { watch.status == BridgeClient.Status.CONNECTED && server.connected().isNotEmpty() }
+        Thread.sleep(300)
+        assertEquals("다시 요청돼도 한 번만 실행", listOf("1|가족방|출발했어"), slotCalls.toList())
+        finish!!(ReplyResult("방 제목이 다릅니다", "titleMismatch"))
+        await("결과") { watch.results.size == 1 }
+        assertEquals("titleMismatch", watch.results[0].second.code)
     }
 
     @Test fun avatarIsFetchedById() {

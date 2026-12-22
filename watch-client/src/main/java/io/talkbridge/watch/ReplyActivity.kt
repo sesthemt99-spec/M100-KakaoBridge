@@ -1,5 +1,6 @@
 package io.talkbridge.watch
 
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -15,6 +16,8 @@ import io.talkbridge.core.MAX_REPLY
 /** 답장: 프리셋은 누르면 바로 전송. 음성과 천지인 키패드로 쓴 글은 여기서 확인하고 "보내기"로 보낸다. */
 class ReplyActivity : WatchActivity() {
     private lateinit var room: String
+    private lateinit var name: String
+    private var slot = 0                     // 0 이면 알림 답장, 1~3 이면 고정 방 선톡
     private lateinit var draft: TextView
     private lateinit var sendButton: View
     private var sent = false
@@ -23,7 +26,9 @@ class ReplyActivity : WatchActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.screen_reply)
         room = intent.getStringExtra(ChatActivity.ROOM).orEmpty()
-        findViewById<TextView>(R.id.title).text = getString(R.string.reply_to, intent.getStringExtra(ChatActivity.NAME))
+        name = intent.getStringExtra(ChatActivity.NAME).orEmpty()
+        slot = intent.getIntExtra(SLOT, 0)
+        findViewById<TextView>(R.id.title).text = getString(if (slot == 0) R.string.reply_to else R.string.slot_to, name)
         draft = findViewById(R.id.draft)
         sendButton = findViewById(R.id.send)
         sendButton.setOnClickListener { send(draft.text.toString()) }
@@ -74,10 +79,28 @@ class ReplyActivity : WatchActivity() {
     private fun send(raw: String) {
         val text = raw.trim().take(MAX_REPLY)
         if (text.isEmpty() || sent) return
+        if (slot != 0) { confirmSlot(text); return }
         sent = true                          // 작은 화면에서 두 번 눌러 같은 답장이 두 번 가지 않게
         Hub.sendReply(room, text)
         finish()
     }
 
-    companion object { private const val VOICE = 1; private const val KEYPAD = 2; private const val DRAFT = "draft" }
+    /** 선톡은 받는 방과 글을 한 번 더 보여 주고 보낸다. */
+    private fun confirmSlot(text: String) {
+        setDraft(text)
+        AlertDialog.Builder(this).setTitle(getString(R.string.slot_to, name)).setMessage(text)
+            .setPositiveButton(R.string.send) { _, _ ->
+                if (sent) return@setPositiveButton
+                sent = true
+                val app = applicationContext
+                Hub.sendSlot(slot, name, text) { room ->        // 결과가 보이는 대화를 연다
+                    if (intent.getStringExtra(ChatActivity.ROOM).isNullOrEmpty())
+                        startActivity(Intent(app, ChatActivity::class.java).putExtra(ChatActivity.ROOM, room).putExtra(ChatActivity.NAME, name))
+                    finish()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    companion object { const val SLOT = "slot"; private const val VOICE = 1; private const val KEYPAD = 2; private const val DRAFT = "draft" }
 }

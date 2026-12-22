@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Pill" android:layout_width="0dp" android:layout_weight="1"
+    android:layout_marginLeft="2dp" android:layout_marginRight="2dp" android:background="@drawable/button_slot" android:ellipsize="end"
+    android:maxLines="2" android:paddingLeft="6dp" android:paddingRight="6dp" android:textSize="13sp" />

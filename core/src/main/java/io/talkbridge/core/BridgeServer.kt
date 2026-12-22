@@ -1,5 +1,6 @@
 package io.talkbridge.core
 
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -25,6 +26,10 @@ class BridgeServer(
         /** 실제 답장 발송. 같은 rid 로 두 번 불리지 않는다. */
         fun onReply(room: String, text: String): ReplyResult
         fun onSessionsChanged(connected: List<Peer>)
+        /** 워치에 보여 줄, 켜져 있는 선톡 방. */
+        fun slots(): List<Slot> = emptyList()
+        /** 선톡 발송. 오래 걸리므로 다른 스레드에서 하고 [done] 을 한 번 부른다. 같은 rid 로 두 번 불리지 않는다. */
+        fun onSlotSend(slot: Int, name: String, text: String, done: (ReplyResult) -> Unit) = done(ReplyResult("휴대폰 앱이 선톡을 지원하지 않습니다", "unsupported"))
         /** 프로필 사진 JPEG. 이제 없으면 null. */
         fun avatar(id: String): ByteArray? = null
         /** 워치의 update_* 요청. 오래 걸리는 일은 다른 스레드에서 하고 [respond] 로 답한다. */
@@ -70,6 +75,7 @@ class BridgeServer(
     private val replies = object : LinkedHashMap<String, ReplyResult>() {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ReplyResult>) = size > 200
     }
+    private val running = HashSet<String>()        // replies 로 잠근다
     private var timer: ScheduledExecutorService? = null
 
     fun start() {
@@ -147,6 +153,7 @@ class BridgeServer(
             "sync" -> {
                 s.version = o.optString("vn").take(20).ifEmpty { null }
                 resend(s, o)
+                s.offer(slotList())
                 listener.onSessionsChanged(connected())
             }
             "avatar_get" -> o.optString("id").let { id ->
@@ -158,15 +165,46 @@ class BridgeServer(
                 val text = o.getString("x").trim()
                 val res = synchronized(replies) {
                     replies[rid] ?: when {
-                        text.isEmpty() -> ReplyResult("빈 메시지입니다")
-                        text.length > MAX_REPLY -> ReplyResult("메시지가 너무 깁니다")
+                        text.isEmpty() -> ReplyResult("빈 메시지입니다", "empty")
+                        text.length > MAX_REPLY -> ReplyResult("메시지가 너무 깁니다", "tooLong")
                         else -> listener.onReply(o.getString("room"), text)
                     }.also { replies[rid] = it }
                 }
-                s.offer(JSONObject().put("t", "rr").put("rid", rid).put("ok", res.ok).put("err", res.error ?: ""))
+                s.offer(result(rid, res))
+            }
+            "slot_send" -> {
+                val rid = o.getString("rid")
+                val text = o.getString("x").trim()
+                val known = synchronized(replies) {
+                    replies[rid] ?: if (!running.add(rid)) return else null     // 진행 중이면 끝날 때 결과가 간다
+                }
+                if (known != null) { s.offer(result(rid, known)); return }
+                val id = s.channel.peerId
+                val done = { r: ReplyResult ->
+                    synchronized(replies) { replies[rid] = r; running.remove(rid) }
+                    synchronized(lock) { sessions[id] }?.offer(result(rid, r))  // 그 사이 다시 접속했으면 새 연결로
+                    Unit
+                }
+                when {
+                    text.isEmpty() -> done(ReplyResult("빈 메시지입니다", "empty"))
+                    text.length > MAX_REPLY -> done(ReplyResult("메시지가 너무 깁니다", "tooLong"))
+                    else -> listener.onSlotSend(o.getInt("slot"), o.optString("name"), text, done)
+                }
             }
         }
     }
+
+    /** 선톡 방 설정이 바뀌었을 때 연결된 워치에 알린다. */
+    fun slotsChanged() = synchronized(lock) { sessions.values.filter { it.synced } }.forEach { it.offer(slotList()) }
+
+    private fun slotList(): JSONObject {
+        val a = JSONArray()
+        listener.slots().take(Slots.MAX).forEach { a.put(JSONObject().put("n", it.number).put("name", it.name)) }
+        return JSONObject().put("t", "slots").put("list", a)
+    }
+
+    private fun result(rid: String, r: ReplyResult) =
+        JSONObject().put("t", "rr").put("rid", rid).put("ok", r.ok).put("err", r.error ?: "").put("code", r.code)
 
     private fun resend(s: Session, o: JSONObject) = synchronized(lock) {
         val from = if (o.optString("epoch") == epoch) o.optLong("seq") else 0L

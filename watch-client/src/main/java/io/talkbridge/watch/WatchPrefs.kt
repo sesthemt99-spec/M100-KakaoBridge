@@ -3,6 +3,8 @@ package io.talkbridge.watch
 import android.content.Context
 import io.talkbridge.core.BridgeClient
 import io.talkbridge.core.Crypto
+import io.talkbridge.core.Slot
+import io.talkbridge.core.Slots
 
 enum class LinkMode { WIFI, BLUETOOTH, AUTO }
 enum class Shape { AUTO, ROUND, SQUARE }
@@ -19,6 +21,11 @@ class WatchPrefs(private val context: Context) : BridgeClient.State {
     override var cursor: String
         get() = p.getString("cursor", "")!!
         set(v) = put("cursor", v)
+
+    /** 휴대폰에서 켜 둔 선톡 방. 연결이 끊겨도 버튼이 남아 있도록 저장한다. */
+    var slots: List<Slot>
+        get() = Slots.fromJson(p.getString("slots", null)).enabled
+        set(v) = put("slots", v.fold(Slots()) { a, s -> try { a.with(s.copy(hint = "${s.number}")) } catch (_: IllegalArgumentException) { a } }.toJson())
 
     var mode: LinkMode
         get() = LinkMode.values()[p.getInt("mode", 0)]

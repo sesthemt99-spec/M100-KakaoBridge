@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import io.talkbridge.core.BluetoothServerTransport
 import io.talkbridge.core.BridgeServer
@@ -14,6 +15,8 @@ import io.talkbridge.core.ChatMessage
 import io.talkbridge.core.DuplicateFilter
 import io.talkbridge.core.PairingManager
 import io.talkbridge.core.ReplyResult
+import io.talkbridge.core.SendGuard
+import io.talkbridge.core.Slot
 import io.talkbridge.core.TcpServerTransport
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -28,6 +31,9 @@ object Bridge : BridgeServer.Listener {
     lateinit var store: PhoneStore; private set
     lateinit var replies: ReplyRegistry; private set
     private lateinit var avatars: Avatars
+    private lateinit var slotSender: SlotSender
+    /** 화면 조작은 몇 초가 걸리므로 알림 처리와 다른 스레드에서 한다. */
+    private val slotWorker = Executors.newSingleThreadExecutor()
     val pairing = PairingManager()
     private val filter = DuplicateFilter()
     private val worker = Executors.newSingleThreadExecutor()
@@ -47,6 +53,7 @@ object Bridge : BridgeServer.Listener {
         store = PhoneStore(app)
         replies = ReplyRegistry(app)
         avatars = Avatars(app)
+        slotSender = SlotSender({ store.slots }, SendGuard(SystemClock::elapsedRealtime), replies::sendByName) { SlotService.instance?.device() }
         wake = (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "talkbridge:relay").apply { setReferenceCounted(false) }
     }
@@ -86,7 +93,7 @@ object Bridge : BridgeServer.Listener {
         worker.execute {
             val srv = synchronized(this) { server } ?: return@execute   // 꺼져 있는 동안의 알림은 켤 때 rescan 으로 읽는다
             val p = try { NotificationParser.parse(sbn) } catch (e: RuntimeException) { null } ?: return@execute
-            p.reply?.let { replies.remember(p.room, it) }
+            p.reply?.let { replies.remember(p.room, p.roomName, it) }
             val canReply = replies.has(p.room)
             for (m in p.messages.sortedBy { it.ts }) {
                 if (!filter.isNew(m.room, m.sender, m.text, m.ts, m.exactTime)) continue
@@ -99,6 +106,21 @@ object Bridge : BridgeServer.Listener {
 
     override fun onReply(room: String, text: String): ReplyResult { holdCpu(); return replies.send(room, text) }
     override fun onSessionsChanged(connected: List<BridgeServer.Peer>) { holdCpu(); this.connected = connected; changed() }
+    override fun slots(): List<Slot> = store.slots.enabled
+    override fun onSlotSend(slot: Int, name: String, text: String, done: (ReplyResult) -> Unit) {
+        holdCpu()
+        slotWorker.execute { done(slotSender.send(slot, name, text)) }
+    }
+
+    /** 규칙에 맞지 않으면 IllegalArgumentException. */
+    fun saveSlot(slot: Slot) {
+        store.slots = store.slots.with(slot)
+        val s = synchronized(this) { server }
+        worker.execute { s?.slotsChanged() }
+    }
+    fun testSlot(number: Int, done: (ReplyResult) -> Unit) = slotWorker.execute { slotSender.test(number).let { r -> ui.post { done(r) } } }
+    fun accessibilityChanged() = changed()
+
     override fun avatar(id: String) = avatars.get(id)
     override fun onUpdateRequest(request: JSONObject, respond: (JSONObject) -> Unit) { holdCpu(); Updates.onWatchRequest(request, respond) }
     override fun onTransportError(transport: String, message: String) { errors = errors + (transport to message); changed() }

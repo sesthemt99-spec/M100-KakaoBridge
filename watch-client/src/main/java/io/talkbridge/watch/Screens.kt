@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import io.talkbridge.core.BridgeClient
+import io.talkbridge.core.Slot
 import java.util.Date
 
 /** 원형 화면에서 글이 잘리지 않도록 스크롤 영역에 안쪽 여백을 준다. */
@@ -51,6 +52,8 @@ abstract class WatchActivity : Activity() {
 class MainActivity : WatchActivity() {
     private lateinit var status: TextView
     private lateinit var empty: TextView
+    private lateinit var slots: LinearLayout
+    private var shownSlots: List<Slot>? = null
     private lateinit var list: ListView
     private var items = emptyList<Conversation>()
 
@@ -78,6 +81,7 @@ class MainActivity : WatchActivity() {
         val head = layoutInflater.inflate(R.layout.head_main, list, false)
         status = head.findViewById(R.id.status)
         empty = head.findViewById(R.id.empty)
+        slots = head.findViewById(R.id.slots)
         list.addHeaderView(head, null, false)
         val foot = layoutInflater.inflate(R.layout.foot_button, list, false)
         foot.findViewById<TextView>(R.id.button).run { setText(R.string.settings); setOnClickListener { startActivity(Intent(context, SetupActivity::class.java)) } }
@@ -94,6 +98,20 @@ class MainActivity : WatchActivity() {
 
     override fun onResume() { super.onResume(); RoundInsets.apply(this, list) }
 
+    /** 휴대폰에서 켠 고정 방(최대 3개)을 목록 위에 가로로 놓는다. 누르면 빠른 답장과 키패드로 먼저 말을 건다. */
+    private fun showSlots() {
+        val list = Hub.prefs.slots
+        if (list == shownSlots) return
+        shownSlots = list
+        slots.removeAllViews()
+        slots.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        for (s in list) slots.addView((layoutInflater.inflate(R.layout.slot_button, slots, false) as TextView).apply {
+            text = s.name
+            contentDescription = getString(R.string.slot_to, s.name)
+            setOnClickListener { startActivity(replyIntent(context, "", s.name, s.number)) }
+        })
+    }
+
     override fun refresh() {
         status.text = Hub.statusText(this)
         status.setTextColor(resources.getColor(when (Hub.status) {
@@ -101,6 +119,7 @@ class MainActivity : WatchActivity() {
             BridgeClient.Status.CONNECTING -> R.color.muted
             else -> R.color.warn
         }))
+        showSlots()
         load({ Hub.db.conversations() }) {
             items = it
             empty.visibility = if (it.isEmpty()) View.VISIBLE else View.GONE
@@ -109,6 +128,9 @@ class MainActivity : WatchActivity() {
         }
     }
 }
+
+internal fun replyIntent(c: Context, room: String, name: String, slot: Int = 0): Intent = Intent(c, ReplyActivity::class.java)
+    .putExtra(ChatActivity.ROOM, room).putExtra(ChatActivity.NAME, name).putExtra(ReplyActivity.SLOT, slot)
 
 /** 메시지 보기. */
 class ChatActivity : WatchActivity() {
@@ -159,14 +181,17 @@ class ChatActivity : WatchActivity() {
         foot = layoutInflater.inflate(R.layout.foot_chat, list, false)
         foot.findViewById<View>(R.id.back).setOnClickListener { @Suppress("DEPRECATION") onBackPressed() }
         foot.findViewById<View>(R.id.reply).setOnClickListener {
-            startActivity(Intent(this, ReplyActivity::class.java).putExtra(ROOM, room).putExtra(NAME, title.text.toString()))
+            startActivity(replyIntent(this, room, title.text.toString(), Hub.slotOf(room)?.number ?: 0))
         }
         list.addFooterView(foot, null, false)
         list.adapter = adapter
         list.setOnItemClickListener { _, _, pos, _ ->
             val b = items.getOrNull(pos - list.headerViewsCount) ?: return@setOnItemClickListener
             if (b.status == 3) android.app.AlertDialog.Builder(this).setMessage(getString(R.string.resend_ask, b.text))
-                .setPositiveButton(R.string.resend) { _, _ -> Hub.io.execute { Hub.db.delete(b.id) }; Hub.sendReply(room, b.text) }
+                .setPositiveButton(R.string.resend) { _, _ ->
+                    Hub.io.execute { Hub.db.delete(b.id) }
+                    if (b.slot == 0) Hub.sendReply(room, b.text) else Hub.sendSlot(b.slot, title.text.toString(), b.text)
+                }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
         open(intent)
