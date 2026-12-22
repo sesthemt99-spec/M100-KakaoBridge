@@ -16,7 +16,15 @@
     <string name="reply_to">%1$s에게</string>
     <string name="voice">음성</string>
     <string name="keyboard">키보드</string>
-    <string name="input_hint">직접 입력</string>
+    <string name="input_hint">직접 입력 (시스템 키보드)</string>
+    <string name="keypad_hint">천지인 입력</string>
+    <string name="key_delete">지움</string>
+    <string name="key_space">띄움</string>
+    <string name="key_ime">자판</string>
+    <string name="key_ime_desc">시스템 키보드로 전환</string>
+    <string name="key_symbols">기호</string>
+    <string name="key_hangul">한글</string>
+    <string name="send_short">전송</string>
     <string name="send">보내기</string>
     <string name="sending">보내는 중…</string>
     <string name="failed">실패: %1$s</string>

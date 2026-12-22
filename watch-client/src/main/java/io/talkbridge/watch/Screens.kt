@@ -20,7 +20,7 @@ import java.util.Date
 
 /** 원형 화면에서 글이 잘리지 않도록 스크롤 영역에 안쪽 여백을 준다. */
 object RoundInsets {
-    private fun isRound(a: Activity) = when (Hub.prefs.shape) {
+    fun isRound(a: Activity) = when (Hub.prefs.shape) {
         Shape.ROUND -> true
         Shape.SQUARE -> false
         Shape.AUTO -> Build.VERSION.SDK_INT >= 23 && a.resources.configuration.isScreenRound

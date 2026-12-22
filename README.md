@@ -7,12 +7,12 @@
 
 ## 다운로드
 
-최신 버전은 [v1.0.1](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.0.1)입니다. 휴대폰과 워치에 각각 설치합니다.
+최신 버전은 [v1.1.0](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.1.0)입니다. 휴대폰과 워치에 각각 설치합니다.
 
 | 설치할 기기 | APK | 체크섬 |
 |---|---|---|
-| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.0.1.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.0.1/m100-kakaobridge-phone-v1.0.1.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.0.1/m100-kakaobridge-phone-v1.0.1.apk.sha256) |
-| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.0.1.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.0.1/m100-kakaobridge-watch-v1.0.1.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.0.1/m100-kakaobridge-watch-v1.0.1.apk.sha256) |
+| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.1.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.1.0/m100-kakaobridge-phone-v1.1.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.1.0/m100-kakaobridge-phone-v1.1.0.apk.sha256) |
+| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.1.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.1.0/m100-kakaobridge-watch-v1.1.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.1.0/m100-kakaobridge-watch-v1.1.0.apk.sha256) |
 
 > **예전 zip에 든 APK를 설치했다면** 서명이 달라 덮어쓰기가 안 됩니다. 두 기기에서 기존 앱을 삭제한 뒤 설치하고, 다시 페어링하세요. 워치의 대화 기록도 지워집니다.
 
@@ -35,7 +35,7 @@ M100-KakaoBridge/
 ├─ .github/workflows/         ci.yml(검증), release.yml(태그, Release)
 ├─ .github/scripts/           릴리스 판단, 서명 키 확인, APK 검사와 이름, 릴리스 노트, 다운로드 재시도
 ├─ protocol/README.md         통신 규격
-├─ docs/screens.png · CHANGELOG.md
+├─ docs/                      화면 이미지
 ├─ settings.gradle.kts · build.gradle.kts · gradle.properties(버전) · gradlew
 ├─ core/                      두 앱이 함께 쓰는 모듈 (minSdk 19, 런타임 의존성 없음)
 │  └─ io/talkbridge/core/
@@ -56,7 +56,9 @@ M100-KakaoBridge/
       ├─ Hub.kt                  상태, 전송 선택       ├─ LinkService.kt         연결 유지, 5분 점검
       ├─ PhoneFinder.kt          mDNS 탐색             ├─ MessageDb.kt           방 30 × 메시지 60
       ├─ Notifier.kt             진동, 알림, 팝업      ├─ Screens.kt             대화 목록, 메시지, 원형 여백
-      ├─ ReplyActivity.kt        프리셋, 음성, 키보드  └─ SetupActivity.kt       페어링, 설정
+      ├─ ReplyActivity.kt        프리셋, 음성, 키보드  ├─ SetupActivity.kt       페어링, 설정
+      ├─ KeypadActivity.kt       천지인 키패드 화면    ├─ KeypadLayout.kt        원형, 사각 키 배치
+      └─ Cheonjiin.kt            한글 조합 엔진 (Android 비의존)
 ```
 
 ## 빌드 설정과 의존성
@@ -93,7 +95,7 @@ adb -s WATCH shell wm size ; adb -s WATCH shell wm density
 
 **2. 휴대폰**
 ```bash
-adb -s PHONE install -r m100-kakaobridge-phone-v1.0.1.apk
+adb -s PHONE install -r m100-kakaobridge-phone-v1.1.0.apk
 # 화면의 버튼 1, 2를 눌러도 되고, 아래 명령으로 해도 됩니다
 adb -s PHONE shell cmd notification allow_listener io.talkbridge.phone/io.talkbridge.phone.TalkListenerService
 adb -s PHONE shell dumpsys deviceidle whitelist +io.talkbridge.phone
@@ -103,7 +105,7 @@ adb -s PHONE shell am start -n io.talkbridge.phone/.MainActivity
 
 **3. 워치**
 ```bash
-adb -s WATCH install -r m100-kakaobridge-watch-v1.0.1.apk
+adb -s WATCH install -r m100-kakaobridge-watch-v1.1.0.apk
 adb -s WATCH shell dumpsys deviceidle whitelist +io.talkbridge.watch     # Android 6 이상
 adb -s WATCH shell am start -n io.talkbridge.watch/.MainActivity
 ```
@@ -143,6 +145,25 @@ adb -s PHONE forward tcp:47100 tcp:47100 ; adb -s WATCH reverse tcp:47100 tcp:47
 adb -s PHONE shell dumpsys activity services io.talkbridge.phone
 adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 ```
+
+## 천지인 키패드
+
+워치의 답장 화면에서 **키보드**를 누르면 열립니다.
+
+![미니 천지인 키패드: 한글, 숫자, 기호 (사각 480×640, 원형 466×466, 소형 240×240)](docs/keypad.png)
+
+| 쓰려는 것 | 누르는 법 |
+|---|---|
+| 모음 | 획을 순서대로. ㅏ = `ㅣ` `ㆍ`, ㅗ = `ㆍ` `ㅡ`, ㅘ = `ㆍ` `ㅡ` `ㅣ` `ㆍ`, ㅝ = `ㅡ` `ㆍ` `ㆍ` `ㅣ` |
+| 자음 | 같은 키를 이어 누르면 바뀜. `ㄱㅋ` 키: ㄱ → ㅋ → ㄲ → ㄱ |
+| 같은 키의 자음이 이어지는 말 (학교, 안녕) | 밑줄이 사라질 때까지(약 1초) 기다렸다가 누르기 |
+| 겹받침 | 자음을 차례로. 닭 = 달 + `ㄱㅋ` |
+| 지우기 | `지움`은 조합 중인 글자는 획이나 낱자 하나씩, 끝난 글자는 한 글자씩. 길게 누르면 계속 지움 |
+| 문장부호 | `.?!` 키를 이어 누르면 . → ? → ! → , |
+| 숫자, 기호 | `123` → `기호`. `한글`을 누르면 돌아옴 |
+| 시스템 키보드로 바꾸기 | `자판`. 쓰던 글을 가지고 넘어감 |
+
+입력은 항상 글 끝에서 이루어집니다. 중간을 고치려면 `자판`을 눌러 시스템 키보드를 쓰세요.
 
 ## 프로토콜과 보안
 

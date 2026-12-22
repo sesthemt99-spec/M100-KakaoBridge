@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.5dp 여백은 보이는 간격일 뿐이고 누르는 영역에 포함된다 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="1.5dp" android:insetTop="1.5dp" android:insetRight="1.5dp" android:insetBottom="1.5dp">
+    <selector>
+        <item android:state_pressed="true"><shape><solid android:color="@color/text" /><corners android:radius="8dp" /></shape></item>
+        <item><shape><solid android:color="@color/accent" /><corners android:radius="8dp" /></shape></item>
+    </selector>
+</inset>
