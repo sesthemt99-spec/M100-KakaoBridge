@@ -109,6 +109,77 @@ class WatchTest {
         Hub.stopLink(); server.stop()
     }
 
+    private fun key(a: Activity, label: String): TextView {
+        val pad = a.findViewById<ViewGroup>(R.id.pad)
+        return (1 until pad.childCount).map { pad.getChildAt(it) as TextView }.first { it.text.toString() == label }
+    }
+    private fun type(a: Activity, labels: String) = labels.split(' ').forEach { key(a, it).performClick() }
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+    private fun preview(a: Activity) = a.findViewById<TextView>(R.id.preview).text.toString().removeSuffix("|")
+
+    /** 키가 겹치거나 틈이 없는지, 원 밖으로 글자가 나가지 않는지, 누를 만큼 큰지 확인한다. */
+    private fun checkKeys(a: Activity, round: Boolean, tag: String) {
+        val m = c.resources.displayMetrics
+        shot(a, "$tag-5keypad", round)
+        val pad = a.findViewById<ViewGroup>(R.id.pad)
+        val keys = (1 until pad.childCount).map { pad.getChildAt(it) as TextView }
+        assertEquals(16, keys.size)
+        for ((i, k) in keys.withIndex()) {
+            if (i % 4 != 3) assertEquals("가로 틈 없음", k.right, keys[i + 1].left)
+            if (i < 12) assertEquals("세로 틈 없음", k.bottom, keys[i + 4].top)
+            assertTrue("${k.text} 너비 ${k.width / m.density}dp", k.width / m.density >= 40)
+            assertTrue("${k.text} 높이 ${k.height / m.density}dp", k.height / m.density >= 38)
+            val tw = k.paint.measureText(k.text.toString()); val th = k.textSize
+            assertTrue("${k.text} 글자가 키 안에", tw < k.width * 0.95f)
+            if (round) for (sx in listOf(-1, 1)) for (sy in listOf(-1, 1)) {
+                val x = (k.left + k.right) / 2f + sx * tw / 2 - m.widthPixels / 2f
+                val y = (k.top + k.bottom) / 2f + sy * th / 2 - m.heightPixels / 2f
+                assertTrue("${k.text} 글자가 원 안에", Math.hypot(x.toDouble(), y.toDouble()) <= m.widthPixels / 2.0)
+            }
+        }
+        println("KEYS $tag 너비 ${keys.minOf { it.width } / m.density}~${keys.maxOf { it.width } / m.density}dp 높이 ${keys.minOf { it.height } / m.density}dp")
+    }
+
+    @Test fun keypadTypesSwitchesPagesAndReturnsText() {
+        val k = Robolectric.buildActivity(KeypadActivity::class.java, Intent().putExtra(KeypadActivity.TEXT, "네 ")).setup()
+        val a = k.get()
+        type(a, "ㄱㅋ ㄱㅋ"); assertEquals("네 ㅋ", preview(a))
+        type(a, "지움 ㅇㅁ ㅣ ㆍ ㄴㄹ"); idle(1000); type(a, "ㄴㄹ ㆍ ㆍ ㅣ ㅇㅁ")
+        assertEquals("네 안녕", preview(a))
+        type(a, "띄움 123 7 기호 ~ 한글 .?! .?!")
+        assertEquals("네 안녕 7~?", preview(a))
+        type(a, "전송")
+        assertEquals(Activity.RESULT_OK, shadowOf(a).resultCode)
+        assertEquals("네 안녕 7~?", shadowOf(a).resultIntent.getStringExtra(KeypadActivity.TEXT))
+        assertTrue(a.isFinishing)
+    }
+
+    @Test fun keypadKeepsDraftAndOffersSystemKeyboard() {
+        fun run(act: (KeypadActivity) -> Unit) = Robolectric.buildActivity(KeypadActivity::class.java).setup().get().also(act).let { shadowOf(it) }
+        run { type(it, "전송") }.let { assertFalse("빈 글은 보내지 않는다", it.resultIntent != null) }
+        @Suppress("DEPRECATION")
+        run { type(it, "ㅇㅁ ㅡ ㅇㅁ"); it.onBackPressed() }.let {
+            assertEquals(KeypadActivity.RESULT_DRAFT, it.resultCode); assertEquals("응", it.resultIntent.getStringExtra(KeypadActivity.TEXT))
+        }
+        run { type(it, "ㅇㅁ 자판") }.let { assertEquals(KeypadActivity.RESULT_IME, it.resultCode) }
+    }
+
+    @Test fun replyScreenOpensKeypadAndSendsItsText() {
+        Hub.db.insertIncoming(msg("k", "민수", "민수", "어디야?", 5), true)
+        val r = Robolectric.buildActivity(ReplyActivity::class.java, Intent().putExtra(ChatActivity.ROOM, "k").putExtra(ChatActivity.NAME, "민수")).setup().get()
+        val open = { r.findViewById<View>(R.id.keyboard).performClick(); shadowOf(r).nextStartedActivityForResult.intent }
+        val first = open()
+        assertEquals(KeypadActivity::class.java.name, first.component!!.className)
+        shadowOf(r).receiveResult(first, KeypadActivity.RESULT_DRAFT, Intent().putExtra(KeypadActivity.TEXT, "가는"))
+        assertEquals("가는", r.findViewById<TextView>(R.id.input).text.toString()); assertFalse(r.isFinishing)
+        val again = open()
+        assertEquals("쓰던 글을 이어 쓴다", "가는", again.getStringExtra(KeypadActivity.TEXT))
+        shadowOf(r).receiveResult(again, Activity.RESULT_OK, Intent().putExtra(KeypadActivity.TEXT, "가는 중"))
+        settle()
+        assertTrue(r.isFinishing)
+        assertEquals("가는 중", Hub.db.messages("k").last().text)
+    }
+
     private fun shot(a: Activity, name: String, round: Boolean) {
         val v = a.window.decorView
         val m = c.resources.displayMetrics
@@ -143,6 +214,11 @@ class WatchTest {
             Robolectric.buildActivity(MainActivity::class.java).setup().let { settle(); shot(it.get(), "$tag-1list", round); it.pause() }
             Robolectric.buildActivity(ChatActivity::class.java, chat).setup().let { settle(); shot(it.get(), "$tag-2chat", round); it.pause() }
             Robolectric.buildActivity(ReplyActivity::class.java, Intent(chat).setClass(c, ReplyActivity::class.java)).setup().let { settle(); shot(it.get(), "$tag-3reply", round); it.pause() }
+            Robolectric.buildActivity(KeypadActivity::class.java).setup().let {
+                val a = it.get(); checkKeys(a, round, tag)
+                type(a, "ㅇㅁ ㅣ ㆍ ㄴㄹ"); idle(1000); type(a, "ㄴㄹ ㆍ ㆍ ㅣ ㅇㅁ")
+                shot(a, "$tag-5keypad", round); type(a, "123"); shot(a, "$tag-6number", round); type(a, "기호"); shot(a, "$tag-7symbol", round); it.pause()
+            }
             Robolectric.buildActivity(SetupActivity::class.java).setup().let { settle(); shot(it.get(), "$tag-4setup", round); it.pause() }
         }
     }

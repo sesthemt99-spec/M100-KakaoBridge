@@ -15,7 +15,8 @@ import android.widget.TextView
 import android.widget.Toast
 import io.talkbridge.core.MAX_REPLY
 
-/** 답장: 프리셋은 누르면 바로 전송, 음성은 입력칸에 채워 확인 후 전송, 키보드는 직접 입력. */
+/** 답장: 프리셋은 누르면 바로 전송, 음성은 입력칸에 채워 확인 후 전송, 키보드는 천지인 키패드.
+ * 입력칸을 직접 누르면 시스템 키보드가 뜬다. */
 class ReplyActivity : WatchActivity() {
     private lateinit var room: String
     private lateinit var input: EditText
@@ -31,8 +32,7 @@ class ReplyActivity : WatchActivity() {
         findViewById<View>(R.id.send).setOnClickListener { send(input.text.toString()) }
         findViewById<View>(R.id.voice).setOnClickListener { listen() }
         findViewById<View>(R.id.keyboard).setOnClickListener {
-            input.requestFocus()
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_FORCED)
+            startActivityForResult(Intent(this, KeypadActivity::class.java).putExtra(KeypadActivity.TEXT, input.text.toString()), KEYPAD)
         }
         val box = findViewById<LinearLayout>(R.id.presets)
         Hub.prefs.presets.forEach { p -> layoutInflater.button(box, p) { send(p) } }
@@ -53,11 +53,27 @@ class ReplyActivity : WatchActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code == KEYPAD) {
+            val text = data?.getStringExtra(KeypadActivity.TEXT) ?: return
+            input.setText(text)
+            input.setSelection(input.length())
+            if (result == RESULT_OK) send(text) else if (result == KeypadActivity.RESULT_IME) showIme()
+            return
+        }
         if (code != VOICE || result != RESULT_OK) return
         val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
         val old = input.text.toString().trim()
         input.setText(if (old.isEmpty()) text else "$old $text")
         input.setSelection(input.length())
+    }
+
+    /** 시스템 키보드. 키패드 화면이 닫히고 창이 포커스를 되찾은 뒤에 불러야 뜬다. */
+    private fun showIme() {
+        input.requestFocus()
+        input.postDelayed({
+            @Suppress("DEPRECATION")
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_FORCED)
+        }, 250)
     }
 
     private fun send(raw: String) {
@@ -68,5 +84,5 @@ class ReplyActivity : WatchActivity() {
         finish()
     }
 
-    companion object { private const val VOICE = 1 }
+    companion object { private const val VOICE = 1; private const val KEYPAD = 2 }
 }
