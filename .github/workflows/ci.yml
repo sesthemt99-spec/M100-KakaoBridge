@@ -18,7 +18,7 @@ jobs:
   build:
     name: Lint · Unit Test · Build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -38,15 +38,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
 
       - name: Lint
-        run: ./gradlew lintRelease --continue --no-daemon
+        run: bash .github/scripts/gradle.sh lintRelease --continue
 
       - name: 단위 테스트
-        run: ./gradlew testReleaseUnitTest --continue --no-daemon
+        run: bash .github/scripts/gradle.sh testReleaseUnitTest --continue
 
       - name: APK 빌드 (디버그 키)
         run: |
           set -euo pipefail
-          ./gradlew assembleRelease --no-daemon
+          bash .github/scripts/gradle.sh assembleRelease
           mkdir -p out
           cp phone-companion/build/outputs/apk/release/phone-companion-release.apk out/m100-kakaobridge-phone-debugkey.apk
           cp watch-client/build/outputs/apk/release/watch-client-release.apk out/m100-kakaobridge-watch-debugkey.apk

@@ -48,7 +48,7 @@ jobs:
     needs: decide
     if: needs.decide.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     concurrency:
       group: release-main
       cancel-in-progress: false
@@ -98,7 +98,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew testReleaseUnitTest assembleRelease --no-daemon
+        run: bash .github/scripts/gradle.sh testReleaseUnitTest assembleRelease
 
       - name: 서명 · 버전 확인, 이름과 체크섬
         id: package

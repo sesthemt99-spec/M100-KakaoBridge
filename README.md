@@ -23,7 +23,7 @@
 ```
 M100-KakaoBridge/
 ├─ .github/workflows/         ci.yml(검증), release.yml(태그, Release)
-├─ .github/scripts/           릴리스 판단, APK 검사와 이름, 릴리스 노트
+├─ .github/scripts/           릴리스 판단, APK 검사와 이름, 릴리스 노트, 다운로드 재시도
 ├─ docs/screens.png · CHANGELOG.md
 ├─ settings.gradle.kts · build.gradle.kts · gradle.properties(버전) · gradlew
 ├─ core/                      두 앱이 함께 쓰는 모듈 (minSdk 19, 런타임 의존성 없음)
