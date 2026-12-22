@@ -34,6 +34,7 @@ class BridgeClient(
         fun onMessage(msg: ChatMessage)
         fun onReplyResult(rid: String, result: ReplyResult)
         fun onUpdateMessage(msg: JSONObject) {}
+        fun onAvatar(id: String, jpeg: ByteArray) {}
     }
 
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "bridge-timer").apply { isDaemon = true } }
@@ -172,6 +173,7 @@ class BridgeClient(
                 lastRx = System.nanoTime()
                 when (o.getString("t")) {
                     "epoch" -> epoch = o.getString("epoch")
+                    "avatar" -> try { listener.onAvatar(o.getString("id"), Crypto.unhex(o.getString("d"))) } catch (_: IllegalArgumentException) {}
                     "update_info", "update_data" -> listener.onUpdateMessage(o)
                     "msg" -> {
                         listener.onMessage(ChatMessage.fromJson(o))

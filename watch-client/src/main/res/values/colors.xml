@@ -8,4 +8,8 @@
     <color name="card_pressed">#2E3935</color>
     <color name="mine">#14503B</color>
     <color name="ic_bg">#0B7A53</color>
+    <color name="popup_card">#7A5A14</color>
+    <color name="popup_time">#EAD9A8</color>
+    <color name="popup_glow">#C8921E</color>
+    <color name="popup_badge">#FFD24A</color>
 </resources>

@@ -31,7 +31,7 @@ object SelfTest {
             Notification.MessagingStyle(Person.Builder().setName("나").build()).addMessage(text, ts, Person.Builder().setName(sender).build())
         else @Suppress("DEPRECATION") Notification.MessagingStyle("나").addMessage(text, ts, sender)
         return Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_stat).setStyle(style).setContentTitle(sender)
-            .setContentText(text).setWhen(ts).addAction(action).build()
+            .setContentText(text).setLargeIcon(Icon.createWithResource(c, R.mipmap.ic_launcher)).setWhen(ts).addAction(action).build()
     }
 
     fun post(c: Context) {

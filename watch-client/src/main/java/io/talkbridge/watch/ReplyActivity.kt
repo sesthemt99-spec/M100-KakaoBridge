@@ -1,25 +1,22 @@
 package io.talkbridge.watch
 
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import io.talkbridge.core.MAX_REPLY
 
-/** 답장: 프리셋은 누르면 바로 전송, 음성은 입력칸에 채워 확인 후 전송, 키보드는 천지인 키패드.
- * 입력칸을 직접 누르면 시스템 키보드가 뜬다. */
+/** 답장: 프리셋은 누르면 바로 전송. 음성과 천지인 키패드로 쓴 글은 여기서 확인하고 "보내기"로 보낸다. */
 class ReplyActivity : WatchActivity() {
     private lateinit var room: String
-    private lateinit var input: EditText
+    private lateinit var draft: TextView
+    private lateinit var sendButton: View
     private var sent = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,19 +24,29 @@ class ReplyActivity : WatchActivity() {
         setContentView(R.layout.screen_reply)
         room = intent.getStringExtra(ChatActivity.ROOM).orEmpty()
         findViewById<TextView>(R.id.title).text = getString(R.string.reply_to, intent.getStringExtra(ChatActivity.NAME))
-        input = findViewById(R.id.input)
-        input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(input.text.toString()); true } else false }
-        findViewById<View>(R.id.send).setOnClickListener { send(input.text.toString()) }
+        draft = findViewById(R.id.draft)
+        sendButton = findViewById(R.id.send)
+        sendButton.setOnClickListener { send(draft.text.toString()) }
         findViewById<View>(R.id.voice).setOnClickListener { listen() }
         findViewById<View>(R.id.keyboard).setOnClickListener {
-            startActivityForResult(Intent(this, KeypadActivity::class.java).putExtra(KeypadActivity.TEXT, input.text.toString()), KEYPAD)
+            startActivityForResult(Intent(this, KeypadActivity::class.java).putExtra(KeypadActivity.TEXT, draft.text.toString()), KEYPAD)
         }
         val box = findViewById<LinearLayout>(R.id.presets)
         Hub.prefs.presets.forEach { p -> layoutInflater.button(box, p) { send(p) } }
+        setDraft(savedInstanceState?.getString(DRAFT).orEmpty())
     }
 
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putString(DRAFT, draft.text.toString()) }
     override fun onResume() { super.onResume(); RoundInsets.apply(this, findViewById<ViewGroup>(R.id.scroll)) }
     override fun refresh() {}
+
+    private fun setDraft(text: String) {
+        draft.text = text
+        draft.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+        sendButton.isEnabled = text.isNotBlank()
+        sendButton.alpha = if (text.isNotBlank()) 1f else 0.4f
+        if (text.isNotBlank()) findViewById<ScrollView>(R.id.scroll).run { post { fullScroll(View.FOCUS_DOWN) } }
+    }
 
     private fun listen() {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -55,25 +62,13 @@ class ReplyActivity : WatchActivity() {
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         if (code == KEYPAD) {
             val text = data?.getStringExtra(KeypadActivity.TEXT) ?: return
-            input.setText(text)
-            input.setSelection(input.length())
-            if (result == RESULT_OK) send(text) else if (result == KeypadActivity.RESULT_IME) showIme()
-            return
+            setDraft(text)
+            if (result == RESULT_OK) send(text)
+        } else if (code == VOICE && result == RESULT_OK) {
+            val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
+            val old = draft.text.toString().trim()
+            setDraft((if (old.isEmpty()) text else "$old $text").take(MAX_REPLY))
         }
-        if (code != VOICE || result != RESULT_OK) return
-        val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
-        val old = input.text.toString().trim()
-        input.setText(if (old.isEmpty()) text else "$old $text")
-        input.setSelection(input.length())
-    }
-
-    /** 시스템 키보드. 키패드 화면이 닫히고 창이 포커스를 되찾은 뒤에 불러야 뜬다. */
-    private fun showIme() {
-        input.requestFocus()
-        input.postDelayed({
-            @Suppress("DEPRECATION")
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_FORCED)
-        }, 250)
     }
 
     private fun send(raw: String) {
@@ -84,5 +79,5 @@ class ReplyActivity : WatchActivity() {
         finish()
     }
 
-    companion object { private const val VOICE = 1; private const val KEYPAD = 2 }
+    companion object { private const val VOICE = 1; private const val KEYPAD = 2; private const val DRAFT = "draft" }
 }

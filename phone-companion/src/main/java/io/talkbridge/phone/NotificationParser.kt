@@ -2,6 +2,7 @@ package io.talkbridge.phone
 
 import android.app.Notification
 import android.app.RemoteInput
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -10,7 +11,8 @@ import io.talkbridge.core.Crypto
 /** 알림 하나에서 뽑아낸 메시지. */
 data class ParsedMessage(
     val room: String, val roomName: String, val group: Boolean,
-    val sender: String, val text: String, val ts: Long, val exactTime: Boolean
+    val sender: String, val text: String, val ts: Long, val exactTime: Boolean,
+    val icon: Icon? = null
 )
 
 class ParsedNotification(val messages: List<ParsedMessage>, val room: String, val reply: Notification.Action?)
@@ -46,16 +48,19 @@ object NotificationParser {
             val text = m.text.clean() ?: return@mapNotNull null
             val exact = m.timestamp > 0
             ParsedMessage(room, roomName, group, m.person?.name.clean() ?: title ?: roomName, text,
-                if (exact) m.timestamp else sbn.postTime, exact)
+                if (exact) m.timestamp else sbn.postTime, exact, personIcon(m) ?: n.getLargeIcon())
         }
         val messages = if (all.isNotEmpty()) fromStyle else {
             val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT)).clean()
                 ?: return null
             val exact = n.`when` > 0
-            listOf(ParsedMessage(room, roomName, group, title ?: roomName, text, if (exact) n.`when` else sbn.postTime, exact))
+            listOf(ParsedMessage(room, roomName, group, title ?: roomName, text, if (exact) n.`when` else sbn.postTime, exact, n.getLargeIcon()))
         }
         return ParsedNotification(messages, room, findReply(n))
     }
+
+    private fun personIcon(m: NotificationCompat.MessagingStyle.Message): Icon? =
+        try { m.person?.icon?.toIcon(null) } catch (e: RuntimeException) { null }
 
     /** 대화방을 구분하는 안정적인 키. 원본 식별자는 기기 밖으로 내보내지 않도록 해시한다. */
     private fun roomKey(sbn: StatusBarNotification, roomName: String): String {

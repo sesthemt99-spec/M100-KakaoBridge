@@ -29,6 +29,8 @@ class BridgeEndToEndTest {
         override fun onStatus(status: BridgeClient.Status, detail: String) { this.status = status; this.detail = detail }
         override fun onMessage(msg: ChatMessage) { messages += msg }
         override fun onReplyResult(rid: String, result: ReplyResult) { results += rid to result }
+        val avatars = CopyOnWriteArrayList<Pair<String, ByteArray>>()
+        override fun onAvatar(id: String, jpeg: ByteArray) { avatars += id to jpeg }
     }
 
     private val store = MemStore()
@@ -39,6 +41,7 @@ class BridgeEndToEndTest {
     private lateinit var server: BridgeServer
     private val watch = Watch({ tcp.boundPort })
 
+    private val photo = Crypto.random(5000)
     private fun newServer(port: Int = 0, handshakeMs: Long = 15_000, pairingMs: Long = 40_000) {
         tcp = TcpServerTransport(port)
         server = BridgeServer("phone-0001", "폰", store, pairing, listOf(tcp), object : BridgeServer.Listener {
@@ -46,6 +49,7 @@ class BridgeEndToEndTest {
                 replies += room to text
                 return if (room == "gone") ReplyResult("답장 창 없음") else ReplyResult.OK
             }
+            override fun avatar(id: String) = photo.takeIf { Avatar.id(it) == id }
             override fun onSessionsChanged(connected: List<BridgeServer.Peer>) {}
             override fun onTransportError(transport: String, message: String) = fail("$transport $message")
         }, handshakeMs, pairingMs)
@@ -78,6 +82,19 @@ class BridgeEndToEndTest {
         await("답장 결과") { watch.results.size == 1 }
         assertTrue(watch.results[0].second.ok)
         assertEquals(listOf("room" to "도착했어요"), replies.toList())
+    }
+
+    @Test fun avatarIsFetchedById() {
+        connect()
+        val m = ChatMessage.of("room", "방", false, "a", "x", 1, true, Avatar.id(photo))
+        assertEquals("사진은 메시지 ID에 영향이 없다", ChatMessage.of("room", "방", false, "a", "x", 1, true).id, m.id)
+        server.publish(m); await("수신") { watch.messages.size == 1 }
+        assertEquals(Avatar.id(photo), watch.messages[0].avatar)
+        watch.client.send(org.json.JSONObject().put("t", "avatar_get").put("id", "0".repeat(24)))
+        watch.client.send(org.json.JSONObject().put("t", "avatar_get").put("id", m.avatar))
+        await("사진") { watch.avatars.size == 1 }
+        assertArrayEquals(photo, watch.avatars[0].second)
+        assertEquals("잘못된 ID는 버린다", "", ChatMessage.fromJson(m.toJson(1).put("av", "../x")).avatar)
     }
 
     @Test fun badAddressDoesNotKillTheClient() {

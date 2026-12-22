@@ -1,22 +1,27 @@
 package io.talkbridge.watch
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.InputFilter
+import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.UnderlineSpan
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
+import android.view.WindowManager
+import android.widget.EditText
 import android.widget.TextView
 import io.talkbridge.core.MAX_REPLY
 
 /**
  * 미니 천지인 키패드. 글은 [ReplyActivity] 와 주고받는다.
  * - 전송: RESULT_OK + [TEXT]
- * - 자판(시스템 키보드로 전환): [RESULT_IME] + [TEXT]
  * - 뒤로: [RESULT_DRAFT] + [TEXT] (쓰던 글을 잃지 않게)
+ * "자판" 키는 이 화면 위에 시스템 키보드 창을 띄우고, 확인하면 고친 글로 돌아온다.
  */
 class KeypadActivity : WatchActivity() {
     private enum class Page { HANGUL, NUMBER, SYMBOL }
@@ -88,7 +93,7 @@ class KeypadActivity : WatchActivity() {
         if (col == 3) when (row) {
             0 -> engine.backspace()
             1 -> engine.type(" ")
-            2 -> { finishWith(RESULT_IME); return }
+            2 -> { openSystemKeyboard(); return }
             else -> { if (engine.text.isNotBlank()) finishWith(RESULT_OK); return }
         } else {
             val n = row * 3 + col
@@ -117,6 +122,18 @@ class KeypadActivity : WatchActivity() {
         preview.text = if (t.isEmpty()) "" else shown
     }
 
+    private fun openSystemKeyboard() {
+        val e = EditText(this).apply {
+            setText(engine.text); setSelection(length())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            filters = arrayOf(InputFilter.LengthFilter(MAX_REPLY))
+        }
+        AlertDialog.Builder(this).setView(e)
+            .setPositiveButton(android.R.string.ok) { _, _ -> engine = Cheonjiin(e.text.toString().replace('\n', ' '), MAX_REPLY); showText() }
+            .setNegativeButton(android.R.string.cancel, null).show()
+            .window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
     private fun finishWith(code: Int) {
         setResult(code, Intent().putExtra(TEXT, engine.text))
         finish()
@@ -124,8 +141,7 @@ class KeypadActivity : WatchActivity() {
 
     companion object {
         const val TEXT = "text"
-        const val RESULT_IME = RESULT_FIRST_USER
-        const val RESULT_DRAFT = RESULT_FIRST_USER + 1
+        const val RESULT_DRAFT = RESULT_FIRST_USER
         private const val BACKSPACE = 1 + 3                       // pad 안의 자식 번호 (0 은 미리보기)
         private const val IME = 1 + 2 * KeypadLayout.COLS + 3
         private val STROKES = charArrayOf(Cheonjiin.I, Cheonjiin.DOT, Cheonjiin.EU)

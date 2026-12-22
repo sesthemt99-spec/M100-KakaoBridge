@@ -161,7 +161,105 @@ class WatchTest {
         run { type(it, "ㅇㅁ ㅡ ㅇㅁ"); it.onBackPressed() }.let {
             assertEquals(KeypadActivity.RESULT_DRAFT, it.resultCode); assertEquals("응", it.resultIntent.getStringExtra(KeypadActivity.TEXT))
         }
-        run { type(it, "ㅇㅁ 자판") }.let { assertEquals(KeypadActivity.RESULT_IME, it.resultCode) }
+        val a = Robolectric.buildActivity(KeypadActivity::class.java).setup().get()
+        type(a, "ㅇㅁ ㅡ ㅇㅁ 자판"); shadowOf(Looper.getMainLooper()).idle()
+        val d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val e = d.findViewById<ViewGroup>(android.R.id.custom).getChildAt(0) as android.widget.EditText
+        assertEquals("응", e.text.toString()); e.setText("응 hello")
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("고친 글로 돌아온다", "응 hello", preview(a)); assertFalse(a.isFinishing)
+    }
+
+    private fun photo(): ByteArray {
+        val b = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888)
+        val p = android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 0f, 112f, intArrayOf(0xFF2E7BD6.toInt(), 0xFFBFE0F5.toInt(), 0xFFC9B79C.toInt()), null, android.graphics.Shader.TileMode.CLAMP) }
+        Canvas(b).drawPaint(p)
+        return java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    }
+    private fun popup() = Robolectric.buildActivity(PopupActivity::class.java)
+
+    @Test fun popupShowsUnreadChatsLarge() {
+        val jpeg = photo(); val id = io.talkbridge.core.Avatar.id(jpeg)
+        for ((q, round) in listOf("w466dp-h466dp-round-mdpi" to true, "w233dp-h233dp-round-xhdpi" to true, "w240dp-h320dp-notround-xhdpi" to false, "w192dp-h192dp-notround-hdpi" to false)) {
+            RuntimeEnvironment.setQualifiers(q)
+            Hub.db.clear(); Hub.avatars.clear(); Hub.avatars.save(id, jpeg)
+            Hub.db.insertIncoming(ChatMessage.of("p1", "가족방", true, "엄마", "방금 두부 샀어. 7시까지 올 수 있어?", now - 1000, true, id), false)
+            Hub.db.insertIncoming(msg("p2", "김민수", "김민수", "회의실 앞이에요", 60), false)
+            Hub.db.insertIncoming(msg("p3", "읽은 방", "a", "안 보여야 함", 90), true)
+            val ctl = popup().setup(); settle(); idle(250); val a = ctl.get()
+            shot(a, "pulse-$q", round); idle(1600); shot(a, "popup-$q", round)
+            val t = texts(a.window.decorView)
+            assertTrue("$t", "가족방" in t && "김민수" in t && "읽은 방" !in t && t.any { "7시까지" in it })
+            val name = (0..0).map { a.window.decorView.let { v -> find(v, "가족방") } }.first()!!
+            assertEquals("글자는 화면 폭의 7.5%", c.resources.displayMetrics.widthPixels * 0.075f, name.textSize, 1f)
+            ctl.pause().stop().destroy()
+        }
+    }
+    private fun find(v: View, s: String): TextView? = when (v) {
+        is TextView -> v.takeIf { it.text.toString() == s }
+        is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it), s) }
+        else -> null
+    }
+
+    @Test fun popupClosesItselfUnlessTouched() {
+        Hub.db.clear(); Hub.db.insertIncoming(msg("p", "민수", "민수", "안녕", 1), false)
+        val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val a = popup().setup().get(); settle()
+        assertTrue(a.window.attributes.flags and keep != 0)
+        idle(AlertPolicy.SCREEN_MS - 500); assertFalse(a.isFinishing); idle(600); assertTrue("시간이 지나면 닫힌다", a.isFinishing)
+
+        val b = popup().setup().get(); settle()
+        b.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0))
+        assertEquals("만지면 화면 유지를 푼다", 0, b.window.attributes.flags and keep)
+        idle(60_000); assertFalse("읽는 중에는 닫지 않는다", b.isFinishing)
+        find(b.window.decorView, "안녕")!!.let { it.parent as View }.performClick()
+        assertEquals("p", shadowOf(b).nextStartedActivity.getStringExtra(ChatActivity.ROOM)); assertTrue(b.isFinishing)
+    }
+
+    @Test fun popupSettingControlsScreenAndVibration() {
+        val app = shadowOf(c as android.app.Application)
+        val vib = shadowOf(c.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator)
+        fun fire(popup: Boolean, vibrate: Boolean, silent: Boolean = false): Intent? {
+            Notifier.policy.userTouched(); idle(5000); Notifier.releaseScreen(); vib.setHasVibrator(true)
+            Hub.prefs.popup = popup; Hub.prefs.vibrate = vibrate
+            while (app.nextStartedActivity != null) Unit
+            Notifier.show(c, msg("p", "민수", "민수", "안녕", 0), silent)
+            return app.nextStartedActivity
+        }
+        Hub.onChange = null
+        assertNull("끄면 띄우지 않는다", fire(popup = false, vibrate = false)); assertFalse(vib.isVibrating)
+        assertEquals(PopupActivity::class.java.name, fire(popup = true, vibrate = true)!!.component!!.className)
+        assertTrue(vib.isVibrating)
+        val lock = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock()
+        assertTrue("화면을 켠다", lock.isHeld); idle(AlertPolicy.SCREEN_MS + 100); assertFalse("저절로 풀린다", lock.isHeld)
+        assertNull("보고 있는 방은 띄우지 않는다", fire(popup = true, vibrate = true, silent = true))
+        Hub.onChange = {}; assertNull("앱을 쓰는 중이면 끼어들지 않는다", fire(popup = true, vibrate = false)); Hub.onChange = null
+        Hub.prefs.popup = false; Hub.prefs.vibrate = true
+    }
+
+    @Test fun alertPolicyLimitsWakeups() {
+        val p = AlertPolicy()
+        assertEquals("쏟아져도 5분에 6번", 6, (0 until 100).count { p.wake(it * 1000L) })
+        assertTrue("시간이 지나면 다시", p.wake(AlertPolicy.WINDOW_MS + 1))
+        p.userTouched(); assertEquals(6, (0 until 10).count { p.wake(500_000L + it) })
+        assertTrue(p.vibrate(0)); assertFalse(p.vibrate(1000)); assertTrue(p.vibrate(2600))
+    }
+
+    @Test fun setupBackButtonIsTheSystemBack() {
+        val a = Robolectric.buildActivity(SetupActivity::class.java).setup().get(); settle()
+        assertEquals("뒤로가기", a.findViewById<TextView>(R.id.back).text.toString())
+        a.findViewById<View>(R.id.back).performClick(); assertTrue(a.isFinishing)
+        assertNull("이전 화면으로 돌아갈 뿐 새로 열지 않는다", shadowOf(a).nextStartedActivity)
+    }
+
+    @Test fun databaseFromVersion1IsUpgraded() {
+        val f = c.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null).use {
+            it.execSQL("CREATE TABLE conv(room TEXT PRIMARY KEY, name TEXT, last TEXT, ts INTEGER, unread INTEGER, grp INTEGER)")
+            it.execSQL("INSERT INTO conv VALUES('r','방','글',5,2,0)")
+            MessageDb(c).onUpgrade(it, 1, 2)
+            it.rawQuery("SELECT name, unread, avatar FROM conv", null).use { q -> q.moveToFirst(); assertEquals("방", q.getString(0)); assertEquals(2, q.getInt(1)); assertTrue(q.isNull(2)) }
+        }
     }
 
     private fun chat() = Robolectric.buildActivity(ChatActivity::class.java, Intent().putExtra(ChatActivity.ROOM, "z").putExtra(ChatActivity.NAME, "민수"))
@@ -235,11 +333,15 @@ class WatchTest {
     @Test fun replyScreenOpensKeypadAndSendsItsText() {
         Hub.db.insertIncoming(msg("k", "민수", "민수", "어디야?", 5), true)
         val r = Robolectric.buildActivity(ReplyActivity::class.java, Intent().putExtra(ChatActivity.ROOM, "k").putExtra(ChatActivity.NAME, "민수")).setup().get()
+        assertEquals("처음에는 글도 없고 보낼 수도 없다", View.GONE, r.findViewById<View>(R.id.draft).visibility); assertFalse(r.findViewById<View>(R.id.send).isEnabled)
+        assertFalse(texts(r.findViewById(R.id.scroll)).any { "직접 입력" in it })
         val open = { r.findViewById<View>(R.id.keyboard).performClick(); shadowOf(r).nextStartedActivityForResult.intent }
         val first = open()
         assertEquals(KeypadActivity::class.java.name, first.component!!.className)
         shadowOf(r).receiveResult(first, KeypadActivity.RESULT_DRAFT, Intent().putExtra(KeypadActivity.TEXT, "가는"))
-        assertEquals("가는", r.findViewById<TextView>(R.id.input).text.toString()); assertFalse(r.isFinishing)
+        val draft = r.findViewById<TextView>(R.id.draft)
+        assertEquals("가는", draft.text.toString()); assertEquals(View.VISIBLE, draft.visibility); assertFalse(r.isFinishing)
+        assertFalse("확인용 글은 눌리지 않는다", draft.isClickable || draft is android.widget.EditText)
         val again = open()
         assertEquals("쓰던 글을 이어 쓴다", "가는", again.getStringExtra(KeypadActivity.TEXT))
         shadowOf(r).receiveResult(again, Activity.RESULT_OK, Intent().putExtra(KeypadActivity.TEXT, "가는 중"))
@@ -287,7 +389,10 @@ class WatchTest {
                 type(a, "ㅇㅁ ㅣ ㆍ ㄴㄹ"); idle(1000); type(a, "ㄴㄹ ㆍ ㆍ ㅣ ㅇㅁ")
                 shot(a, "$tag-5keypad", round); type(a, "123"); shot(a, "$tag-6number", round); type(a, "기호"); shot(a, "$tag-7symbol", round); it.pause()
             }
-            Robolectric.buildActivity(SetupActivity::class.java).setup().let { settle(); shot(it.get(), "$tag-4setup", round); it.pause() }
+            Robolectric.buildActivity(SetupActivity::class.java).setup().let {
+                settle(); shot(it.get(), "$tag-4setup", round)
+                it.get().findViewById<android.widget.ScrollView>(R.id.scroll).fullScroll(View.FOCUS_DOWN); idle(1000); shot(it.get(), "$tag-8setupend", round); it.pause()
+            }
         }
     }
 }

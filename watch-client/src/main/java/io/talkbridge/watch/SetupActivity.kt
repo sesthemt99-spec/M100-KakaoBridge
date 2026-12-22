@@ -3,8 +3,12 @@ package io.talkbridge.watch
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -45,7 +49,7 @@ class SetupActivity : WatchActivity() {
 
         val more = findViewById<LinearLayout>(R.id.more_options)
         flag(more, R.string.opt_vibrate, { p.vibrate }) { p.vibrate = it }
-        flag(more, R.string.opt_popup, { p.popup }) { p.popup = it }
+        flag(more, R.string.opt_popup, { p.popup }) { p.popup = it; if (it) askOverlay() }
         flag(more, R.string.opt_awake, { p.stayAwake }) { p.stayAwake = it; LinkService.start(this) }
         layoutInflater.button(more, shapeText()) { b ->
             p.shape = Shape.values().let { it[(p.shape.ordinal + 1) % it.size] }
@@ -54,9 +58,11 @@ class SetupActivity : WatchActivity() {
         layoutInflater.button(more, getString(R.string.opt_presets)) { editPresets() }
         update = layoutInflater.button(more, "") { WatchUpdates.next(this) }
         layoutInflater.button(more, getString(R.string.opt_clear)) {
-            confirm(R.string.clear_ask) { Hub.io.execute { Hub.db.clear(); Hub.changed() } }
+            confirm(R.string.clear_ask) { Hub.io.execute { Hub.db.clear(); Hub.avatars.clear(); Hub.changed() } }
         }
         layoutInflater.button(more, getString(R.string.opt_unpair)) { confirm(R.string.unpair_ask) { Hub.unpair() } }
+        // 워치의 물리/제스처 뒤로가기와 같은 콜백
+        findViewById<View>(R.id.back).setOnClickListener { @Suppress("DEPRECATION") onBackPressed() }
     }
 
     override fun onResume() { super.onResume(); RoundInsets.apply(this, findViewById<ViewGroup>(R.id.scroll)) }
@@ -130,6 +136,13 @@ class SetupActivity : WatchActivity() {
             Hub.prefs.btAddress = devices[i].address; Hub.prefs.btName = names[i]
             b.text = btText(); applyLink()
         }.show()
+    }
+
+    /** Android 10 이상에서만: 화면이 켜져 있을 때도 팝업을 띄우려면 필요하다. 화면이 꺼져 있을 때는 없어도 뜬다. */
+    private fun askOverlay() {
+        if (Notifier.canStartFromBackground(this)) return
+        try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+        catch (e: RuntimeException) { status.setText(R.string.overlay_missing) }
     }
 
     private fun editPresets() {

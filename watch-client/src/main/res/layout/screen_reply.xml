@@ -11,8 +11,8 @@
             <TextView android:id="@+id/keyboard" style="@style/Pill" android:layout_width="0dp" android:layout_weight="1" android:layout_marginLeft="3dp" android:text="@string/keyboard" />
         </LinearLayout>
         <LinearLayout android:id="@+id/presets" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-        <EditText android:id="@+id/input" style="@style/Field" android:hint="@string/input_hint" android:imeOptions="actionSend"
-            android:inputType="textCapSentences|textAutoCorrect" android:maxLength="1000" />
+        <!-- 음성이나 키패드로 쓴 글. 확인용이라 눌러도 아무 일이 없고, 글이 없으면 숨긴다 -->
+        <TextView android:id="@+id/draft" style="@style/Field" android:minHeight="0dp" android:visibility="gone" />
         <TextView android:id="@+id/send" style="@style/Pill" android:layout_marginTop="6dp" android:background="@drawable/button_accent"
             android:text="@string/send" android:textColor="@color/on_accent" android:textStyle="bold" />
     </LinearLayout>

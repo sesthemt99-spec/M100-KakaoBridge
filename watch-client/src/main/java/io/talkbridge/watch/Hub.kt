@@ -27,6 +27,7 @@ object Hub : BridgeClient.Listener {
     private lateinit var app: Context
     lateinit var prefs: WatchPrefs; private set
     lateinit var db: MessageDb; private set
+    lateinit var avatars: AvatarStore; private set
     private lateinit var finder: PhoneFinder
     val io = Executors.newSingleThreadExecutor()!!
     val ui = Handler(Looper.getMainLooper())
@@ -42,6 +43,7 @@ object Hub : BridgeClient.Listener {
         app = context.applicationContext
         prefs = WatchPrefs(app)
         db = MessageDb(app)
+        avatars = AvatarStore(app)
         finder = PhoneFinder(app)
         io.execute { db.failStale(app.getString(R.string.err_interrupted)) }
     }
@@ -60,6 +62,7 @@ object Hub : BridgeClient.Listener {
     /** 블로킹. UI 스레드에서 부르지 않는다. */
     fun pair(code: String) = client().pair(code)
 
+    override fun onAvatar(id: String, jpeg: ByteArray) = io.execute { avatars.save(id, jpeg); changed() }
     fun sendToPhone(o: JSONObject) = client?.send(o) ?: false
     override fun onUpdateMessage(msg: JSONObject) { LinkService.instance?.holdCpu(); WatchUpdates.onMessage(msg) }
 
@@ -117,6 +120,7 @@ object Hub : BridgeClient.Listener {
         // 저장이 끝나야 받은 위치가 전진하므로 기다린다. (수신 스레드에서 불린다)
         val isNew = io.submit<Boolean> { db.insertIncoming(msg, read = visibleRoom == msg.room) }.get()
         if (!isNew) return
+        if (msg.avatar.isNotEmpty() && !avatars.has(msg.avatar)) sendToPhone(JSONObject().put("t", "avatar_get").put("id", msg.avatar))
         changed()
         val recent = System.currentTimeMillis() - msg.ts < 10 * 60_000L   // 오래 끊겼다 붙었을 때 한꺼번에 울리지 않게
         if (recent) Notifier.show(app, msg, silent = visibleRoom == msg.room)

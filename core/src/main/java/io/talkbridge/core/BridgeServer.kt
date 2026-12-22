@@ -25,6 +25,8 @@ class BridgeServer(
         /** 실제 답장 발송. 같은 rid 로 두 번 불리지 않는다. */
         fun onReply(room: String, text: String): ReplyResult
         fun onSessionsChanged(connected: List<Peer>)
+        /** 프로필 사진 JPEG. 이제 없으면 null. */
+        fun avatar(id: String): ByteArray? = null
         /** 워치의 update_* 요청. 오래 걸리는 일은 다른 스레드에서 하고 [respond] 로 답한다. */
         fun onUpdateRequest(request: JSONObject, respond: (JSONObject) -> Unit) {}
         fun onTransportError(transport: String, message: String)
@@ -146,6 +148,9 @@ class BridgeServer(
                 s.version = o.optString("vn").take(20).ifEmpty { null }
                 resend(s, o)
                 listener.onSessionsChanged(connected())
+            }
+            "avatar_get" -> o.optString("id").let { id ->
+                listener.avatar(id)?.let { s.offer(JSONObject().put("t", "avatar").put("id", id).put("d", Crypto.hex(it))) }
             }
             "update_check", "update_get" -> listener.onUpdateRequest(o) { s.offer(it) }
             "reply" -> {
