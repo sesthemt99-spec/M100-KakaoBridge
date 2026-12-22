@@ -5,8 +5,18 @@
 휴대폰에 온 카카오톡 알림을 M100 워치로 보내고, 워치에서 쓴 답장을 카톡 알림의 "답장" 기능으로 발송하는 앱 두 개입니다.
 카카오톡 APK는 건드리지 않으며, 외부 서버도 쓰지 않습니다.
 
-- **APK 받기:** [최신 릴리스](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/latest)
-- **변경 내역:** [CHANGELOG.md](CHANGELOG.md) · [전체 릴리스](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases)
+## 다운로드
+
+최신 버전은 [v1.0.0](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.0.0)입니다. 휴대폰과 워치에 각각 설치합니다.
+
+| 설치할 기기 | APK | 체크섬 |
+|---|---|---|
+| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.0.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.0.0/m100-kakaobridge-phone-v1.0.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.0.0/m100-kakaobridge-phone-v1.0.0.apk.sha256) |
+| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.0.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.0.0/m100-kakaobridge-watch-v1.0.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.0.0/m100-kakaobridge-watch-v1.0.0.apk.sha256) |
+
+> **예전 zip에 든 APK를 설치했다면** 서명이 달라 덮어쓰기가 안 됩니다. 두 기기에서 기존 앱을 삭제한 뒤 설치하고, 다시 페어링하세요. 워치의 대화 기록도 지워집니다.
+
+[설치 방법](#설치-adb) · [변경 내역](CHANGELOG.md) · [전체 릴리스](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases)
 
 ![워치 화면: 대화 목록, 메시지, 답장, 설정 (사각 480×640, 원형 466×466, 소형 240×240)](docs/screens.png)
 
@@ -24,6 +34,7 @@
 M100-KakaoBridge/
 ├─ .github/workflows/         ci.yml(검증), release.yml(태그, Release)
 ├─ .github/scripts/           릴리스 판단, 서명 키 확인, APK 검사와 이름, 릴리스 노트, 다운로드 재시도
+├─ protocol/README.md         통신 규격
 ├─ docs/screens.png · CHANGELOG.md
 ├─ settings.gradle.kts · build.gradle.kts · gradle.properties(버전) · gradlew
 ├─ core/                      두 앱이 함께 쓰는 모듈 (minSdk 19, 런타임 의존성 없음)
@@ -71,7 +82,7 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties      # 자기 SDK 경로
 
 ## 설치 (ADB)
 
-릴리스에서 `phone`, `watch` APK를 받은 폴더에서 실행합니다. 두 기기를 함께 연결했다면 `adb devices`로 일련번호를 확인하고 아래 `PHONE`, `WATCH`를 바꿉니다.
+[다운로드](#다운로드)한 APK가 있는 폴더에서 실행합니다. 두 기기를 함께 연결했다면 `adb devices`로 일련번호를 확인하고 아래 `PHONE`, `WATCH`를 바꿉니다.
 
 **1. M100 사양 확인**
 ```bash
@@ -135,23 +146,9 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 
 ## 프로토콜과 보안
 
-전송 방식은 `ServerTransport` / `ClientTransport`만 구현하면 추가할 수 있고, 인증과 암호화는 그 위에서 똑같이 동작합니다.
+두 기기 사이의 통신은 모두 암호화되며, 처음 한 번 토큰으로 페어링한 기기만 접속할 수 있습니다. 핸드셰이크, 메시지 필드, 오류 코드, 예시는 [protocol/README.md](protocol/README.md)에 있습니다.
 
-- **첫 페어링**: 12자리 토큰 → PBKDF2-HMAC-SHA256 10만 회. 5분, 1회용, 5번 틀리면 폐기. 성공하면 암호화 채널로 256비트 기기 키를 전달하고 이후에는 그 키만 씁니다.
-- **매 연결**: ECDH P-256 + 기기 키로 새 세션 키를 만들고 서로 HMAC으로 인증합니다. 나중에 기기 키가 유출돼도 이전 통신은 풀 수 없습니다.
-- **프레임**: `[순번 8][AES-256-CTR][HMAC-SHA256 32]`. 순번이 1씩 늘지 않으면 끊으므로 재전송 공격이 막힙니다.
-- Wi-Fi 서버(포트 47100)는 사설망 주소만 받고, 브라우저가 붙이는 `Origin` 헤더가 있으면 거부합니다.
-- 메시지는 휴대폰에서는 메모리에만 최근 100건, 워치에서는 앱 전용 저장소에 **암호화하지 않고** 저장합니다. 워치를 잃어버리면 휴대폰 앱에서 그 워치를 연결 해제하세요. 이미 저장된 대화는 원격으로 지울 수 없습니다.
-
-| 방향 | `t` | 내용 |
-|---|---|---|
-| 워치→폰 | `sync` | 마지막으로 받은 위치. 이후 메시지만 다시 받음 |
-| 폰→워치 | `msg` | 방, 방 이름, 단톡 여부, 발신자, 본문, 시각, 답장 가능 여부, 순번 |
-| 워치→폰 | `reply` | 답장 ID, 방, 본문. 같은 ID는 한 번만 발송 |
-| 폰→워치 | `rr` | 답장 결과와 실패 이유 |
-| 양방향 | `ping`/`pong` | 45초마다 연결 확인 |
-
-BLE GATT 대신 클래식 블루투스(RFCOMM)를 썼습니다. 구형 펌웨어의 BLE 지원이 제각각이고 긴 메시지를 잘게 나눠야 하기 때문입니다.
+메시지는 휴대폰에서는 메모리에만 최근 100건, 워치에서는 앱 전용 저장소에 **암호화하지 않고** 저장합니다. 워치를 잃어버리면 휴대폰 앱에서 그 워치를 연결 해제하세요. 이미 저장된 대화는 원격으로 지울 수 없습니다.
 
 ## 알아 둘 한계
 
