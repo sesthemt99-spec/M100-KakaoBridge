@@ -76,7 +76,7 @@ class WatchTest {
             override fun save(deviceId: String, name: String, key: ByteArray) { keys[deviceId] = key }
         }, pairing, listOf(tcp), object : BridgeServer.Listener {
             override fun onReply(room: String, text: String): ReplyResult { replies += room to text; return ReplyResult.OK }
-            override fun onSessionsChanged(connected: List<String>) {}
+            override fun onSessionsChanged(connected: List<BridgeServer.Peer>) {}
             override fun onTransportError(transport: String, message: String) {}
         })
         server.start()
@@ -162,6 +162,74 @@ class WatchTest {
             assertEquals(KeypadActivity.RESULT_DRAFT, it.resultCode); assertEquals("응", it.resultIntent.getStringExtra(KeypadActivity.TEXT))
         }
         run { type(it, "ㅇㅁ 자판") }.let { assertEquals(KeypadActivity.RESULT_IME, it.resultCode) }
+    }
+
+    private fun chat() = Robolectric.buildActivity(ChatActivity::class.java, Intent().putExtra(ChatActivity.ROOM, "z").putExtra(ChatActivity.NAME, "민수"))
+
+    /** 하단 두 버튼: 비율, 간격, 그리고 원형 화면에서 둥근 모서리까지 원 안에 들어오는지. */
+    @Test fun chatButtonsFitEveryScreen() {
+        for ((q, round) in listOf("w233dp-h233dp-round-xhdpi" to true, "w180dp-h180dp-round-hdpi" to true, "w240dp-h320dp-notround-xhdpi" to false, "w192dp-h192dp-notround-hdpi" to false)) {
+            RuntimeEnvironment.setQualifiers(q)
+            Hub.db.clear(); repeat(8) { Hub.db.insertIncoming(msg("z", "민수", "민수", "메시지 $it", 100L - it), true) }
+            val ctl = chat().setup(); settle(); val a = ctl.get()
+            shot(a, "footer-$q", round)
+            val m = c.resources.displayMetrics
+            val back = a.findViewById<View>(R.id.back); val reply = a.findViewById<View>(R.id.reply)
+            fun at(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (a.window.decorView as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+            val b = at(back); val r = at(reply)
+            assertEquals("비율 4:6", 0.4, b.width().toDouble() / (b.width() + r.width()), 0.02)
+            assertEquals("간격 6dp", 6f * m.density, (r.left - b.right).toFloat(), 1.5f)
+            assertTrue("높이", b.height() >= 44 * m.density - 1); assertTrue("뒤로 너비 ${b.width() / m.density}dp", b.width() >= 48 * m.density)
+            assertTrue("화면 안", b.left >= 0 && r.right <= m.widthPixels && b.bottom <= m.heightPixels)
+            if (round) for ((x, inner) in listOf(b.left to 1, r.right to -1)) {
+                // 알약 모양 버튼의 아래쪽 둥근 모서리에서 가장 바깥 점을 원과 비교한다.
+                val rad = minOf(22 * m.density, b.height() / 2f); val c0 = m.widthPixels / 2.0
+                val d = Math.hypot(x + inner * rad - c0, b.bottom - rad - c0) + rad
+                assertTrue("$q 모서리가 원 안에 ($d <= $c0)", d <= c0)
+            }
+            ctl.pause()
+        }
+    }
+
+    @Test fun backButtonAndHardwareBackDoTheSame() {
+        fun run(back: (ChatActivity) -> Unit): Pair<Boolean, String?> {
+            val a = chat().setup().get(); shadowOf(a).setIsTaskRoot(true); back(a)
+            return a.isFinishing to shadowOf(a).nextStartedActivity?.component?.className
+        }
+        val button = run { it.findViewById<View>(R.id.back).performClick() }
+        @Suppress("DEPRECATION") val hardware = run { it.onBackPressed() }
+        assertEquals("알림에서 바로 열렸으면 목록을 연다", true to MainActivity::class.java.name, button)
+        assertEquals(hardware, button)
+        val a = chat().setup().get(); shadowOf(a).setIsTaskRoot(false); a.findViewById<View>(R.id.back).performClick()
+        assertTrue(a.isFinishing); assertNull("목록이 뒤에 있으면 새로 열지 않는다", shadowOf(a).nextStartedActivity)
+    }
+
+    @Test fun updateButtonExplainsWhenPhoneIsAway() {
+        val a = Robolectric.buildActivity(SetupActivity::class.java).setup().get(); settle()
+        val b = { a.findViewById<ViewGroup>(R.id.more_options).let(::texts).first { "업데이트" in it || "휴대폰과 연결" in it } }
+        assertTrue(b(), WatchUpdates.installed in b())
+        WatchUpdates.next(a)
+        await("실패 안내") { WatchUpdates.state.status == io.talkbridge.core.update.UpdateStatus.FAILED }
+        settle(); assertTrue(b(), "연결되어 있지 않음" in b())
+    }
+
+    @Test fun apkProviderServesOnlyUpdateFiles() {
+        val apk = File(ApkProvider.dir(c).apply { mkdirs() }, "m100-kakaobridge-watch-v9.0.0.apk").apply { writeText("apk") }
+        val i = ApkProvider.installIntent(c, apk)
+        assertEquals("content", i.data!!.scheme)
+        assertEquals("apk", c.contentResolver.openInputStream(i.data!!)!!.reader().readText())
+        for (p in listOf("..%2F..%2Fdatabases%2Ftalk.db", "missing.apk", "a/b.apk", "x.txt"))
+            assertThrows(p, java.io.FileNotFoundException::class.java) { c.contentResolver.openInputStream(android.net.Uri.parse("content://${c.packageName}.update_files/$p")) }
+    }
+
+    /** Android 6 이하의 설치 관리자는 file:// 만 받고, 앱 전용 파일은 읽기를 열어 줘야 한다. */
+    @org.robolectric.annotation.Config(sdk = [23]) @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    @Test fun oldAndroidGetsAReadableFile() {
+        val apk = File(ApkProvider.dir(c).apply { mkdirs() }, "m100-kakaobridge-watch-v9.0.0.apk").apply { writeText("apk") }
+        val i = ApkProvider.installIntent(c, apk)
+        assertEquals("file", i.data!!.scheme)
+        val perms = java.nio.file.Files.getPosixFilePermissions(apk.toPath())
+        assertTrue(java.nio.file.attribute.PosixFilePermission.OTHERS_READ in perms)
     }
 
     @Test fun replyScreenOpensKeypadAndSendsItsText() {

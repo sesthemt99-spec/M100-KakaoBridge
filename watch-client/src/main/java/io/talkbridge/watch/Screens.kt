@@ -114,6 +114,7 @@ class MainActivity : WatchActivity() {
 class ChatActivity : WatchActivity() {
     private lateinit var list: ListView
     private lateinit var title: TextView
+    private lateinit var foot: View
     private lateinit var room: String
     private var items = emptyList<Bubble>()
 
@@ -155,10 +156,10 @@ class ChatActivity : WatchActivity() {
         val head = layoutInflater.inflate(R.layout.head_title, list, false)
         title = head.findViewById(R.id.title)
         list.addHeaderView(head, null, false)
-        val foot = layoutInflater.inflate(R.layout.foot_button, list, false)
-        foot.findViewById<TextView>(R.id.button).run {
-            setText(R.string.reply); setBackgroundResource(R.drawable.button_accent); setTextColor(resources.getColor(R.color.on_accent))
-            setOnClickListener { startActivity(Intent(context, ReplyActivity::class.java).putExtra(ROOM, room).putExtra(NAME, title.text.toString())) }
+        foot = layoutInflater.inflate(R.layout.foot_chat, list, false)
+        foot.findViewById<View>(R.id.back).setOnClickListener { @Suppress("DEPRECATION") onBackPressed() }
+        foot.findViewById<View>(R.id.reply).setOnClickListener {
+            startActivity(Intent(this, ReplyActivity::class.java).putExtra(ROOM, room).putExtra(NAME, title.text.toString()))
         }
         list.addFooterView(foot, null, false)
         list.adapter = adapter
@@ -173,7 +174,21 @@ class ChatActivity : WatchActivity() {
 
     private fun open(i: Intent) { room = i.getStringExtra(ROOM).orEmpty(); title.text = i.getStringExtra(NAME) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); items = emptyList(); open(i) }
-    override fun onResume() { Hub.visibleRoom = room; super.onResume(); RoundInsets.apply(this, list) }
+    override fun onResume() {
+        Hub.visibleRoom = room
+        super.onResume()
+        RoundInsets.apply(this, list)
+        // 화면 아래쪽은 원의 폭이 좁아 목록 여백에 조금 더 들인다.
+        val side = if (RoundInsets.isRound(this)) resources.displayMetrics.widthPixels * 3 / 100 else 0
+        foot.setPadding(side, foot.paddingTop, side, 0)
+    }
+
+    /** 화면의 "뒤로"와 워치의 물리/제스처 뒤로가기가 함께 탄다. 알림에서 바로 열렸으면 돌아갈 목록을 새로 연다. */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java))
+        @Suppress("DEPRECATION") super.onBackPressed()
+    }
     override fun onPause() { Hub.visibleRoom = null; super.onPause() }
 
     override fun refresh() {

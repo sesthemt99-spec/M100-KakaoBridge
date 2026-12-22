@@ -32,4 +32,22 @@
     <string name="st_watch">연결됨: %1$s</string>
     <string name="st_address">주소: %1$s</string>
     <string name="st_forwarded">전달한 메시지: %1$d</string>
+    <string name="old_watch">앱 1.1.0 이하</string>
+    <string name="up_title">앱 업데이트</string>
+    <string name="up_check">업데이트 확인</string>
+    <string name="up_auto">앱을 열 때 하루 한 번 확인</string>
+    <string name="up_current">설치된 버전: %1$s</string>
+    <string name="up_checking">GitHub 릴리스를 확인하는 중…</string>
+    <string name="up_available">새 버전 %1$s이 있습니다</string>
+    <string name="up_notice">새 버전 %1$s이 있습니다. 아래 \'앱 업데이트\'에서 받으세요</string>
+    <string name="up_latest">최신 버전입니다</string>
+    <string name="up_download">%1$s 받기</string>
+    <string name="up_downloading">받는 중… %1$d%%</string>
+    <string name="up_cancel">받기 취소</string>
+    <string name="up_verifying">해시와 서명을 확인하는 중…</string>
+    <string name="up_ready">확인이 끝났습니다. 설치를 누르면 시스템 설치 화면이 열립니다</string>
+    <string name="up_install">%1$s 설치</string>
+    <string name="up_watch">%1$s 워치 앱: %2$s → %3$s. 워치의 설정 → 앱 업데이트에서 받으세요</string>
+    <string name="up_watch_old">%1$s 워치 앱: 1.1.0 이하라 워치에서 업데이트할 수 없습니다. 이번 한 번만 APK를 직접 설치하세요</string>
+    <string name="up_signature">같은 서명 키(CN=M100Bridge)로 만든 릴리스끼리만 덮어쓰기로 설치됩니다. 예전 zip이나 직접 빌드한 앱은 삭제한 뒤 새로 설치하세요.</string>
 </resources>
