@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Android 10 이상에서 화면이 켜져 있을 때 팝업을 띄우는 데만 쓴다 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 앱 안 업데이트: 받은 APK 를 시스템 설치 화면으로 넘긴다 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -32,7 +34,12 @@
             </intent-filter>
         </activity>
         <activity android:name=".ChatActivity" android:launchMode="singleTop" android:parentActivityName=".MainActivity" />
-        <activity android:name=".ReplyActivity" android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity android:name=".ReplyActivity" />
+        <activity
+            android:name=".PopupActivity"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="" />
         <activity android:name=".KeypadActivity" android:windowSoftInputMode="stateAlwaysHidden" />
         <activity android:name=".SetupActivity" android:windowSoftInputMode="adjustResize|stateHidden" />
 

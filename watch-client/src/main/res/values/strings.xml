@@ -14,10 +14,12 @@
     <string name="settings">설정</string>
     <string name="reply">답장</string>
     <string name="back">뒤로</string>
+    <string name="go_back">뒤로가기</string>
+    <string name="close">닫기</string>
+    <string name="overlay_missing">화면이 켜져 있을 때는 팝업 대신 알림으로 옵니다</string>
     <string name="reply_to">%1$s에게</string>
     <string name="voice">음성</string>
     <string name="keyboard">키보드</string>
-    <string name="input_hint">직접 입력 (시스템 키보드)</string>
     <string name="keypad_hint">천지인 입력</string>
     <string name="key_delete">지움</string>
     <string name="key_space">띄움</string>

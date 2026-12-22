@@ -7,16 +7,16 @@
 
 ## 다운로드
 
-최신 버전은 [v1.2.0](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.2.0)입니다. 휴대폰과 워치에 각각 설치합니다.
+최신 버전은 [v1.3.0](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.3.0)입니다. 휴대폰과 워치에 각각 설치합니다.
 
 | 설치할 기기 | APK | 체크섬 |
 |---|---|---|
-| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.2.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.2.0/m100-kakaobridge-phone-v1.2.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.2.0/m100-kakaobridge-phone-v1.2.0.apk.sha256) |
-| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.2.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.2.0/m100-kakaobridge-watch-v1.2.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.2.0/m100-kakaobridge-watch-v1.2.0.apk.sha256) |
+| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.3.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.3.0/m100-kakaobridge-phone-v1.3.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.3.0/m100-kakaobridge-phone-v1.3.0.apk.sha256) |
+| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.3.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.3.0/m100-kakaobridge-watch-v1.3.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.3.0/m100-kakaobridge-watch-v1.3.0.apk.sha256) |
 
 > **예전 zip에 든 APK를 설치했다면** 서명이 달라 덮어쓰기가 안 됩니다. 두 기기에서 기존 앱을 삭제한 뒤 설치하고, 다시 페어링하세요. 워치의 대화 기록도 지워집니다.
 
-v1.2.0부터는 [앱 안에서 업데이트](#앱-안에서-업데이트)할 수 있습니다. 그보다 낮은 버전에서는 이번 한 번만 직접 설치하세요.
+v1.2.0 이상이 설치돼 있으면 [앱 안에서 업데이트](#앱-안에서-업데이트)할 수 있습니다. 그보다 낮은 버전에서는 한 번만 직접 설치하세요.
 
 [설치 방법](#설치-adb) · [변경 내역](CHANGELOG.md) · [전체 릴리스](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases)
 
@@ -62,6 +62,7 @@ M100-KakaoBridge/
       ├─ Notifier.kt             진동, 알림, 팝업      ├─ Screens.kt             대화 목록, 메시지, 원형 여백
       ├─ ReplyActivity.kt        프리셋, 음성, 키보드  ├─ SetupActivity.kt       페어링, 설정
       ├─ KeypadActivity.kt       천지인 키패드 화면    ├─ KeypadLayout.kt        원형, 사각 키 배치
+      ├─ PopupActivity.kt        큰 팝업 알림          ├─ AlertPolicy.kt         화면 켜기, 진동 횟수 제한
       ├─ Cheonjiin.kt            한글 조합 엔진 (Android 비의존)
       └─ WatchUpdates.kt         앱 업데이트           (ApkProvider.kt: 설치 관리자에 파일 전달)
 ```
@@ -100,7 +101,7 @@ adb -s WATCH shell wm size ; adb -s WATCH shell wm density
 
 **2. 휴대폰**
 ```bash
-adb -s PHONE install -r m100-kakaobridge-phone-v1.2.0.apk
+adb -s PHONE install -r m100-kakaobridge-phone-v1.3.0.apk
 # 화면의 버튼 1, 2를 눌러도 되고, 아래 명령으로 해도 됩니다
 adb -s PHONE shell cmd notification allow_listener io.talkbridge.phone/io.talkbridge.phone.TalkListenerService
 adb -s PHONE shell dumpsys deviceidle whitelist +io.talkbridge.phone
@@ -110,7 +111,7 @@ adb -s PHONE shell am start -n io.talkbridge.phone/.MainActivity
 
 **3. 워치**
 ```bash
-adb -s WATCH install -r m100-kakaobridge-watch-v1.2.0.apk
+adb -s WATCH install -r m100-kakaobridge-watch-v1.3.0.apk
 adb -s WATCH shell dumpsys deviceidle whitelist +io.talkbridge.watch     # Android 6 이상
 adb -s WATCH shell am start -n io.talkbridge.watch/.MainActivity
 ```
@@ -151,6 +152,24 @@ adb -s PHONE shell dumpsys activity services io.talkbridge.phone
 adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 ```
 
+## 큰 팝업 알림
+
+![새 메시지 팝업: 프로필 사진과 카드 (원형 466×466, 사각 480×640, 소형 240×240), 오른쪽은 깜빡이는 순간](docs/popup.png)
+
+워치 설정에서 **메시지 바로 띄우기**를 켭니다(처음에는 꺼져 있음).
+
+| 설정 | 새 메시지가 오면 |
+|---|---|
+| 진동 켬, 바로 띄우기 켬 | 화면을 켜고 큰 카드를 띄우며 세 번 깜빡임 + 강한 진동 |
+| 진동 끔, 바로 띄우기 켬 | 진동 없이 화면과 깜빡임만 |
+| 진동 켬, 바로 띄우기 끔 | 짧은 진동과 일반 알림 |
+
+- 읽지 않은 대화를 5개까지 최신순으로 보여 줍니다. 카드를 누르면 대화가 열리고, **닫기**나 뒤로가기로 닫습니다.
+- 만지지 않으면 8초 뒤 저절로 닫힙니다. 화면은 5분에 6번까지만 켜며, 팝업을 만지면 다시 셉니다. 그 이상은 진동과 일반 알림만 옵니다.
+- 톡 워치의 다른 화면을 쓰는 중에는 끼어들지 않습니다.
+- 워치가 잠겨 있어도 내용이 보입니다. 다른 사람이 볼 수 있는 곳에서는 꺼 두세요.
+- Android 10 이상인 워치에서는 "다른 앱 위에 표시" 허용 화면이 열립니다. 허용하지 않으면 화면이 켜져 있을 때는 일반 알림으로 옵니다. 설정 화면이 없는 펌웨어라면: `adb -s WATCH shell appops set io.talkbridge.watch SYSTEM_ALERT_WINDOW allow`
+
 ## 천지인 키패드
 
 워치의 답장 화면에서 **키보드**를 누르면 열립니다.
@@ -166,7 +185,7 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 | 지우기 | `지움`은 조합 중인 글자는 획이나 낱자 하나씩, 끝난 글자는 한 글자씩. 길게 누르면 계속 지움 |
 | 문장부호 | `.?!` 키를 이어 누르면 . → ? → ! → , |
 | 숫자, 기호 | `123` → `기호`. `한글`을 누르면 돌아옴 |
-| 시스템 키보드로 바꾸기 | `자판`. 쓰던 글을 가지고 넘어감 |
+| 시스템 키보드 쓰기 | `자판`. 쓰던 글을 고칠 수 있는 창이 뜨고, 확인을 누르면 키패드로 돌아옴 |
 
 입력은 항상 글 끝에서 이루어집니다. 중간을 고치려면 `자판`을 눌러 시스템 키보드를 쓰세요.
 
@@ -195,7 +214,7 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 
 두 기기 사이의 통신은 모두 암호화되며, 처음 한 번 토큰으로 페어링한 기기만 접속할 수 있습니다. 핸드셰이크, 메시지 필드, 오류 코드, 예시는 [protocol/README.md](protocol/README.md)에 있습니다.
 
-메시지는 휴대폰에서는 메모리에만 최근 100건, 워치에서는 앱 전용 저장소에 **암호화하지 않고** 저장합니다. 워치를 잃어버리면 휴대폰 앱에서 그 워치를 연결 해제하세요. 이미 저장된 대화는 원격으로 지울 수 없습니다.
+메시지와 프로필 사진은 휴대폰에서는 메모리에만(메시지 최근 100건), 워치에서는 앱 전용 저장소에 **암호화하지 않고** 저장합니다. 워치를 잃어버리면 휴대폰 앱에서 그 워치를 연결 해제하세요. 이미 저장된 대화는 원격으로 지울 수 없습니다.
 
 ## 알아 둘 한계
 

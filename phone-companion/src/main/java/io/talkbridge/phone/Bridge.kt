@@ -27,6 +27,7 @@ object Bridge : BridgeServer.Listener {
     private lateinit var app: Context
     lateinit var store: PhoneStore; private set
     lateinit var replies: ReplyRegistry; private set
+    private lateinit var avatars: Avatars
     val pairing = PairingManager()
     private val filter = DuplicateFilter()
     private val worker = Executors.newSingleThreadExecutor()
@@ -45,6 +46,7 @@ object Bridge : BridgeServer.Listener {
         app = context.applicationContext
         store = PhoneStore(app)
         replies = ReplyRegistry(app)
+        avatars = Avatars(app)
         wake = (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "talkbridge:relay").apply { setReferenceCounted(false) }
     }
@@ -88,7 +90,7 @@ object Bridge : BridgeServer.Listener {
             val canReply = replies.has(p.room)
             for (m in p.messages.sortedBy { it.ts }) {
                 if (!filter.isNew(m.room, m.sender, m.text, m.ts, m.exactTime)) continue
-                srv.publish(ChatMessage.of(m.room, m.roomName, m.group, m.sender, m.text, m.ts, canReply))
+                srv.publish(ChatMessage.of(m.room, m.roomName, m.group, m.sender, m.text, m.ts, canReply, avatars.remember(m.icon)))
                 forwarded++
             }
             changed()
@@ -97,6 +99,7 @@ object Bridge : BridgeServer.Listener {
 
     override fun onReply(room: String, text: String): ReplyResult { holdCpu(); return replies.send(room, text) }
     override fun onSessionsChanged(connected: List<BridgeServer.Peer>) { holdCpu(); this.connected = connected; changed() }
+    override fun avatar(id: String) = avatars.get(id)
     override fun onUpdateRequest(request: JSONObject, respond: (JSONObject) -> Unit) { holdCpu(); Updates.onWatchRequest(request, respond) }
     override fun onTransportError(transport: String, message: String) { errors = errors + (transport to message); changed() }
 }

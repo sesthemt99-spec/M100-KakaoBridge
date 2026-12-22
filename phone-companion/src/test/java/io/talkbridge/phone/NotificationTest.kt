@@ -82,6 +82,18 @@ class NotificationTest {
         assertFalse("취소된 답장 창은 실패로 알린다", reg.send(p.room, "네").ok)
     }
 
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun profilePhotoIsShrunkForTheWatch() {
+        val big = android.graphics.Bitmap.createBitmap(640, 480, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3366CC.toInt()) }
+        val m = NotificationParser.parse(sbn(base().setContentTitle("민수").setContentText("x").setLargeIcon(big).build()))!!.messages.single()
+        val store = Avatars(c); val id = store.remember(m.icon)
+        val jpeg = store.get(id)!!
+        assertTrue("${jpeg.size}", jpeg.size in 1..io.talkbridge.core.Avatar.MAX_BYTES)
+        val b = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+        assertEquals(112 to 112, b.width to b.height); assertEquals(204f, (b.getPixel(0, 56) and 255).toFloat(), 6f)
+        assertEquals("사진이 없으면 빈 ID", "", store.remember(null)); assertNull(store.get("0"))
+    }
+
     @Test fun selfTestNotificationHasTheSameShape() {
         val p = NotificationParser.parse(sbn(SelfTest.build(c, "안녕", 42)))!!
         assertEquals("안녕" to 42L, p.messages.single().let { it.text to it.ts })

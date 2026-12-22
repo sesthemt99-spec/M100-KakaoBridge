@@ -7,19 +7,21 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.talkbridge.core.ChatMessage
 
-class Conversation(val room: String, val name: String, val lastText: String, val lastTs: Long, val unread: Int)
+class Conversation(val room: String, val name: String, val lastText: String, val lastTs: Long, val unread: Int, val avatar: String)
 
 /** status: 0 받은 메시지, 1 보내는 중, 2 보냄, 3 실패 */
 class Bubble(val id: String, val sender: String, val text: String, val ts: Long, val status: Int, val error: String)
 
 /** 저장량에 상한을 둔 작은 DB (방 30개 × 메시지 60개). */
-class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 1) {
+class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE conv(room TEXT PRIMARY KEY, name TEXT, last TEXT, ts INTEGER, unread INTEGER, grp INTEGER)")
+        db.execSQL("CREATE TABLE conv(room TEXT PRIMARY KEY, name TEXT, last TEXT, ts INTEGER, unread INTEGER, grp INTEGER, avatar TEXT)")
         db.execSQL("CREATE TABLE msg(id TEXT PRIMARY KEY, room TEXT, sender TEXT, body TEXT, ts INTEGER, status INTEGER, error TEXT)")
         db.execSQL("CREATE INDEX msg_room ON msg(room, ts)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        if (old < 2) db.execSQL("ALTER TABLE conv ADD COLUMN avatar TEXT")
+    }
 
     private inline fun <T> tx(block: (SQLiteDatabase) -> T): T = writableDatabase.let { db ->
         db.beginTransaction()
@@ -35,6 +37,7 @@ class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 1
         if (db.insertWithOnConflict("msg", null, v, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return@tx false
         val last = if (m.group) "${m.sender}: ${m.text}" else m.text
         touch(db, m.room, m.roomName, last, m.ts, m.group)
+        if (m.avatar.isNotEmpty()) db.execSQL("UPDATE conv SET avatar=? WHERE room=? AND ts<=?", arrayOf<Any>(m.avatar, m.room, m.ts))
         if (!read) db.execSQL("UPDATE conv SET unread=unread+1 WHERE room=?", arrayOf(m.room))
         trim(db, m.room)
         true
@@ -62,7 +65,7 @@ class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 1
     fun clear() = tx { it.delete("msg", null, null); it.delete("conv", null, null); Unit }
 
     private fun touch(db: SQLiteDatabase, room: String, name: String, last: String, ts: Long, group: Boolean) {
-        db.execSQL("INSERT OR IGNORE INTO conv VALUES(?,?,?,?,0,?)", arrayOf<Any>(room, name, last, 0, if (group) 1 else 0))
+        db.execSQL("INSERT OR IGNORE INTO conv(room,name,last,ts,unread,grp) VALUES(?,?,?,?,0,?)", arrayOf<Any>(room, name, last, 0, if (group) 1 else 0))
         db.execSQL("UPDATE conv SET name=?, last=?, ts=? WHERE room=? AND ts<=?", arrayOf<Any>(name, last, ts, room, ts))
     }
 
@@ -73,8 +76,8 @@ class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 1
     }
 
     fun conversations(): List<Conversation> =
-        readableDatabase.rawQuery("SELECT room,name,last,ts,unread FROM conv ORDER BY ts DESC", null)
-            .map { Conversation(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getInt(4)) }
+        readableDatabase.rawQuery("SELECT room,name,last,ts,unread,avatar FROM conv ORDER BY ts DESC", null)
+            .map { Conversation(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getInt(4), it.getString(5).orEmpty()) }
 
     fun messages(room: String): List<Bubble> =
         readableDatabase.rawQuery("SELECT id,sender,body,ts,status,error FROM msg WHERE room=? ORDER BY ts, rowid", arrayOf(room))
