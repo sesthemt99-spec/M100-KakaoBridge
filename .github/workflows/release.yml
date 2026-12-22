@@ -72,17 +72,8 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-        run: |
-          set -euo pipefail
-          for v in KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
-            [ -n "${!v}" ] || { echo "::error::Secret '${v/#KEYSTORE_BASE64/ANDROID_KEYSTORE_BASE64}' 가 없어 릴리스를 멈춰요. README 의 '서명 키' 절 참고."; exit 1; }
-          done
-          umask 077
-          KS="$RUNNER_TEMP/release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 -di > "$KS"
-          keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null \
-            || { echo "::error::키스토어 비밀번호나 별칭이 맞지 않아요."; exit 1; }
-          echo "ANDROID_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: KS="$RUNNER_TEMP/release.jks" bash .github/scripts/keystore.sh
 
       - name: Android SDK 확인
         run: |
