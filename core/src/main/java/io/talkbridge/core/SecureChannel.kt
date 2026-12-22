@@ -104,7 +104,11 @@ object Handshake {
 
     class ServerResult(val channel: SecureChannel, val newKey: ByteArray?)
 
-    fun server(link: FrameLink, serverId: String, serverName: String, store: DeviceStore, pairing: PairingManager): ServerResult {
+    /** [onPairing] 은 유효한 토큰이 있는 페어링 요청일 때, 워치의 긴 계산을 기다리기 직전에 불린다. */
+    fun server(
+        link: FrameLink, serverId: String, serverName: String, store: DeviceStore, pairing: PairingManager,
+        onPairing: () -> Unit = {}
+    ): ServerResult {
         fun reject(r: Reject): Nothing {
             try { link.send(JSONObject().put("err", r.name).toString().toByteArray(Charsets.UTF_8)) } catch (_: IOException) {}
             throw HandshakeException(r)
@@ -117,6 +121,7 @@ object Handshake {
             if (id.length !in 8..64) reject(Reject.PROTOCOL)
             val pair = c.getString("mode") == "pair"
             val offer = if (pair) pairing.current() ?: reject(Reject.PAIRING_CLOSED) else null
+            if (offer != null) onPairing()
             val psk = offer?.second ?: store.key(id) ?: reject(Reject.UNKNOWN_DEVICE)
             val kp = Crypto.newEcKeyPair()
             val sn = Crypto.random(16)

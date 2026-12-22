@@ -49,5 +49,7 @@ class PairingManager(private val now: () -> Long = System::currentTimeMillis) {
         const val TTL_MS = 5 * 60_000L
         const val MAX_ATTEMPTS = 5
         const val ITERATIONS = 100_000
+        /** 양쪽이 함께 쓰는 페어링 제한 시간. 저사양 워치의 PBKDF2 계산 시간을 감안한다. */
+        const val HANDSHAKE_SEC = 40L
     }
 }

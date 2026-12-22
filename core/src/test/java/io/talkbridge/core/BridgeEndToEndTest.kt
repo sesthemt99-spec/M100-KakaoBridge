@@ -39,7 +39,7 @@ class BridgeEndToEndTest {
     private lateinit var server: BridgeServer
     private val watch = Watch({ tcp.boundPort })
 
-    private fun newServer(port: Int = 0) {
+    private fun newServer(port: Int = 0, handshakeMs: Long = 15_000, pairingMs: Long = 40_000) {
         tcp = TcpServerTransport(port)
         server = BridgeServer("phone-0001", "폰", store, pairing, listOf(tcp), object : BridgeServer.Listener {
             override fun onReply(room: String, text: String): ReplyResult {
@@ -48,7 +48,7 @@ class BridgeEndToEndTest {
             }
             override fun onSessionsChanged(connected: List<String>) {}
             override fun onTransportError(transport: String, message: String) = fail("$transport $message")
-        })
+        }, handshakeMs, pairingMs)
         server.start()
     }
 
@@ -134,6 +134,29 @@ class BridgeEndToEndTest {
         repeat(5) { assertEquals(Reject.BAD_CODE, rejectOf { watch.client.pair(wrong) }) }
         assertEquals("5회 실패 후에는 맞는 토큰도 거부", Reject.PAIRING_CLOSED, rejectOf { watch.client.pair(code) })
         assertNull(watch.key); assertTrue(store.keys.isEmpty())
+    }
+
+    /** 증명을 보내기 전에 [delayMs] 만큼 계산하는 느린 워치. */
+    private fun slowLink(delayMs: Long): FrameLink {
+        val link = TcpClientTransport { listOf("127.0.0.1" to tcp.boundPort) }.connect()
+        var sent = 0
+        return object : FrameLink by link {
+            override fun send(frame: ByteArray) { if (++sent == 2) Thread.sleep(delayMs); link.send(frame) }
+        }
+    }
+
+    @Test fun slowWatchCanPairButSlowResumeIsDropped() {
+        server.stop(); newServer(handshakeMs = 500, pairingMs = 20_000)
+        val ch = Handshake.client(slowLink(1500), "watch-slow", "M100", pairing.newCode(), null)
+        val key = Crypto.unhex(ch.receive().getString("key"))
+        ch.close()
+        assertThrows(IOException::class.java) { Handshake.client(slowLink(1500), "watch-slow", "M100", null, key) }
+    }
+
+    @Test fun pairingAlsoHasALimit() {
+        server.stop(); newServer(handshakeMs = 500, pairingMs = 700)
+        assertThrows(IOException::class.java) { Handshake.client(slowLink(3000), "watch-slow", "M100", pairing.newCode(), null) }
+        assertTrue(store.keys.isEmpty())
     }
 
     @Test fun codeIsSingleUseAndExpires() {
