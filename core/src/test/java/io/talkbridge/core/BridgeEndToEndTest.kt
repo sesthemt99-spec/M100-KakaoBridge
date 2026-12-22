@@ -46,7 +46,7 @@ class BridgeEndToEndTest {
                 replies += room to text
                 return if (room == "gone") ReplyResult("답장 창 없음") else ReplyResult.OK
             }
-            override fun onSessionsChanged(connected: List<String>) {}
+            override fun onSessionsChanged(connected: List<BridgeServer.Peer>) {}
             override fun onTransportError(transport: String, message: String) = fail("$transport $message")
         }, handshakeMs, pairingMs)
         server.start()

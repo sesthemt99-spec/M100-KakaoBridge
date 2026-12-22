@@ -3,18 +3,20 @@
 [![CI](https://github.com/sesthemt99-spec/M100-KakaoBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/sesthemt99-spec/M100-KakaoBridge/actions/workflows/ci.yml)
 
 휴대폰에 온 카카오톡 알림을 M100 워치로 보내고, 워치에서 쓴 답장을 카톡 알림의 "답장" 기능으로 발송하는 앱 두 개입니다.
-카카오톡 APK는 건드리지 않으며, 외부 서버도 쓰지 않습니다.
+카카오톡 APK는 건드리지 않으며, 메시지를 다른 서버로 보내지도 않습니다. 인터넷은 휴대폰 앱이 새 버전을 확인할 때 GitHub에만 접속합니다.
 
 ## 다운로드
 
-최신 버전은 [v1.1.0](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.1.0)입니다. 휴대폰과 워치에 각각 설치합니다.
+최신 버전은 [v1.2.0](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.2.0)입니다. 휴대폰과 워치에 각각 설치합니다.
 
 | 설치할 기기 | APK | 체크섬 |
 |---|---|---|
-| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.1.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.1.0/m100-kakaobridge-phone-v1.1.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.1.0/m100-kakaobridge-phone-v1.1.0.apk.sha256) |
-| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.1.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.1.0/m100-kakaobridge-watch-v1.1.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.1.0/m100-kakaobridge-watch-v1.1.0.apk.sha256) |
+| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.2.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.2.0/m100-kakaobridge-phone-v1.2.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.2.0/m100-kakaobridge-phone-v1.2.0.apk.sha256) |
+| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.2.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.2.0/m100-kakaobridge-watch-v1.2.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.2.0/m100-kakaobridge-watch-v1.2.0.apk.sha256) |
 
 > **예전 zip에 든 APK를 설치했다면** 서명이 달라 덮어쓰기가 안 됩니다. 두 기기에서 기존 앱을 삭제한 뒤 설치하고, 다시 페어링하세요. 워치의 대화 기록도 지워집니다.
+
+v1.2.0부터는 [앱 안에서 업데이트](#앱-안에서-업데이트)할 수 있습니다. 그보다 낮은 버전에서는 이번 한 번만 직접 설치하세요.
 
 [설치 방법](#설치-adb) · [변경 내역](CHANGELOG.md) · [전체 릴리스](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases)
 
@@ -44,13 +46,15 @@ M100-KakaoBridge/
 │     ├─ BluetoothTransport.kt RFCOMM                 ├─ Crypto.kt              AES-CTR, HMAC, ECDH, HKDF, PBKDF2
 │     ├─ Pairing.kt           일회용 토큰              ├─ SecureChannel.kt       핸드셰이크, 암호화 프레임
 │     ├─ Protocol.kt          메시지 형식              ├─ DuplicateFilter.kt     중복 제거
-│     ├─ BridgeServer.kt      휴대폰 엔진              └─ BridgeClient.kt        워치 엔진(재접속, 동기화)
+│     ├─ BridgeServer.kt      휴대폰 엔진              ├─ BridgeClient.kt        워치 엔진(재접속, 동기화)
+│     └─ update/              릴리스 확인, 다운로드, SHA-256 검증, 워치 전달
 ├─ phone-companion/           휴대폰 앱
 │  └─ io/talkbridge/phone/
 │     ├─ TalkListenerService.kt  알림 수신             ├─ NotificationParser.kt  발신자/본문/시각/답장 추출
 │     ├─ ReplyRegistry.kt        RemoteInput 발송      ├─ BridgeService.kt       포그라운드 서비스, 부팅 시작
 │     ├─ Bridge.kt               연결 조립             ├─ PhoneStore.kt          설정, 기기 키
-│     └─ SelfTest.kt             카톡 없이 시험        └─ MainActivity.kt
+│     ├─ SelfTest.kt             카톡 없이 시험        ├─ MainActivity.kt
+│     └─ Updates.kt              앱 업데이트, 워치 APK 중계
 └─ watch-client/              M100 앱 (AndroidX, Compose 없음)
    └─ io/talkbridge/watch/
       ├─ Hub.kt                  상태, 전송 선택       ├─ LinkService.kt         연결 유지, 5분 점검
@@ -58,7 +62,8 @@ M100-KakaoBridge/
       ├─ Notifier.kt             진동, 알림, 팝업      ├─ Screens.kt             대화 목록, 메시지, 원형 여백
       ├─ ReplyActivity.kt        프리셋, 음성, 키보드  ├─ SetupActivity.kt       페어링, 설정
       ├─ KeypadActivity.kt       천지인 키패드 화면    ├─ KeypadLayout.kt        원형, 사각 키 배치
-      └─ Cheonjiin.kt            한글 조합 엔진 (Android 비의존)
+      ├─ Cheonjiin.kt            한글 조합 엔진 (Android 비의존)
+      └─ WatchUpdates.kt         앱 업데이트           (ApkProvider.kt: 설치 관리자에 파일 전달)
 ```
 
 ## 빌드 설정과 의존성
@@ -95,7 +100,7 @@ adb -s WATCH shell wm size ; adb -s WATCH shell wm density
 
 **2. 휴대폰**
 ```bash
-adb -s PHONE install -r m100-kakaobridge-phone-v1.1.0.apk
+adb -s PHONE install -r m100-kakaobridge-phone-v1.2.0.apk
 # 화면의 버튼 1, 2를 눌러도 되고, 아래 명령으로 해도 됩니다
 adb -s PHONE shell cmd notification allow_listener io.talkbridge.phone/io.talkbridge.phone.TalkListenerService
 adb -s PHONE shell dumpsys deviceidle whitelist +io.talkbridge.phone
@@ -105,7 +110,7 @@ adb -s PHONE shell am start -n io.talkbridge.phone/.MainActivity
 
 **3. 워치**
 ```bash
-adb -s WATCH install -r m100-kakaobridge-watch-v1.1.0.apk
+adb -s WATCH install -r m100-kakaobridge-watch-v1.2.0.apk
 adb -s WATCH shell dumpsys deviceidle whitelist +io.talkbridge.watch     # Android 6 이상
 adb -s WATCH shell am start -n io.talkbridge.watch/.MainActivity
 ```
@@ -165,6 +170,27 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 
 입력은 항상 글 끝에서 이루어집니다. 중간을 고치려면 `자판`을 눌러 시스템 키보드를 쓰세요.
 
+## 앱 안에서 업데이트
+
+**휴대폰:** 앱 아래쪽 "앱 업데이트"에서 **업데이트 확인** → **받기** → **설치**. "앱을 열 때 하루 한 번 확인"을 켜 두면 새 버전이 있을 때 앱 첫 화면에 알려 줍니다. 처음에는 "이 출처 허용" 설정이 열리며, 허용하고 돌아오면 설치가 이어집니다.
+
+**워치:** 휴대폰과 연결된 상태에서 설정 → **앱 업데이트 확인** → **받기** → **설치**. 휴대폰이 GitHub에서 받아 확인한 파일을 기존 암호화 연결로 넘겨줍니다. 구형 Android는 GitHub의 최신 보안 연결을 지원하지 않는 경우가 많아 워치가 직접 접속하지 않으며, 자동 확인도 하지 않습니다. 휴대폰 앱을 먼저 업데이트하세요.
+
+설치 화면을 띄우기 전에 파일 크기, `.sha256`, 앱 ID, 버전 번호, 서명을 확인합니다. 하나라도 다르면 받은 파일을 지우고 멈춥니다.
+
+| 표시되는 원인 | 할 일 |
+|---|---|
+| 네트워크에 연결할 수 없습니다 / 응답이 너무 늦습니다 | 인터넷 확인 후 다시. 휴대폰은 받던 곳부터 이어받음 |
+| GitHub 요청 한도를 넘었습니다 | 표시된 시간이 지난 뒤 다시. 그 전에는 요청을 보내지 않음 |
+| 해시가 맞지 않아… | 다시 받기. 계속되면 설치하지 말고 릴리스를 확인 |
+| 설치 권한이 없습니다 | 열린 설정에서 "이 출처 허용"을 켜기 |
+| 서명 키가 다름 | 예전 zip이나 직접 빌드한 앱입니다. 삭제한 뒤 릴리스 APK를 설치 (페어링과 대화 기록은 지워짐) |
+| 휴대폰과 연결되어 있지 않음 | 워치 첫 화면이 "연결됨"인지 확인 |
+| 휴대폰 앱이 v1.2.0 이상인지 확인 | 휴대폰 앱을 먼저 업데이트 |
+| 설치 화면이 없는 펌웨어 | 워치에 ADB로 설치 |
+
+릴리스는 모두 같은 키(`CN=M100Bridge`, SHA-256 `1f9084d1…ce6c1f95d`)로 서명합니다.
+
 ## 프로토콜과 보안
 
 두 기기 사이의 통신은 모두 암호화되며, 처음 한 번 토큰으로 페어링한 기기만 접속할 수 있습니다. 핸드셰이크, 메시지 필드, 오류 코드, 예시는 [protocol/README.md](protocol/README.md)에 있습니다.
@@ -193,7 +219,7 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 
 ## 릴리스와 CI
 
-다른 저장소와 같은 [공통 릴리스 규약](https://github.com/sesthemt99-spec/Grand-Library/blob/main/docs/RELEASE_CONTRACT.md)을 따릅니다. 이 앱에는 앱 안 업데이트 기능이 없어서 규약 중 자가 업데이트 부분(4장, 설치 권한 확인)은 적용하지 않습니다.
+다른 저장소와 같은 [공통 릴리스 규약](https://github.com/sesthemt99-spec/Grand-Library/blob/main/docs/RELEASE_CONTRACT.md)을 따릅니다. 앱 안 업데이트도 규약 4장을 따릅니다. 다만 자동 확인 간격은 권장값 3시간 대신 24시간이고, 워치는 AndroidX를 넣지 않으려고 직접 만든 읽기 전용 파일 제공자를 씁니다.
 
 버전은 `gradle.properties`의 `bridge.versionName`, `bridge.versionCode` 한 곳에서 두 앱에 함께 적용됩니다.
 

@@ -15,10 +15,11 @@ import io.talkbridge.core.DuplicateFilter
 import io.talkbridge.core.PairingManager
 import io.talkbridge.core.ReplyResult
 import io.talkbridge.core.TcpServerTransport
+import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class App : Application() {
-    override fun onCreate() { super.onCreate(); Bridge.init(this) }
+    override fun onCreate() { super.onCreate(); Bridge.init(this); Updates.init(this) }
 }
 
 /** 알림 리스너, 포그라운드 서비스, 화면이 함께 쓰는 프로세스 단위 상태. */
@@ -35,7 +36,7 @@ object Bridge : BridgeServer.Listener {
 
     @Volatile var listenerConnected = false
         set(v) { field = v; changed() }
-    @Volatile var connected: List<String> = emptyList(); private set
+    @Volatile var connected: List<BridgeServer.Peer> = emptyList(); private set
     @Volatile var errors: Map<String, String> = emptyMap(); private set
     @Volatile var forwarded = 0; private set
     var onChange: (() -> Unit)? = null
@@ -95,6 +96,7 @@ object Bridge : BridgeServer.Listener {
     }
 
     override fun onReply(room: String, text: String): ReplyResult { holdCpu(); return replies.send(room, text) }
-    override fun onSessionsChanged(connected: List<String>) { holdCpu(); this.connected = connected; changed() }
+    override fun onSessionsChanged(connected: List<BridgeServer.Peer>) { holdCpu(); this.connected = connected; changed() }
+    override fun onUpdateRequest(request: JSONObject, respond: (JSONObject) -> Unit) { holdCpu(); Updates.onWatchRequest(request, respond) }
     override fun onTransportError(transport: String, message: String) { errors = errors + (transport to message); changed() }
 }

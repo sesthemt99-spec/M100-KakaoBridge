@@ -134,6 +134,8 @@ keys       = HKDF-SHA256( ikm = PSK ‖ ECDH 공유값, salt = ①의 n ‖ ②�
 | [`reply`](#reply-워치--휴대폰) | 워치 → 휴대폰 | 답장 발송 요청 | `rr` |
 | [`rr`](#reply-워치--휴대폰) | 휴대폰 → 워치 | 답장 결과 | 없음 |
 | [`ping`](#ping-워치--휴대폰) | 워치 → 휴대폰 | 연결 확인 | `pong` |
+| [`update_check`](#update_check-워치--휴대폰) | 워치 → 휴대폰 | 워치 앱의 새 버전 확인 | `update_info` 1~2개 |
+| [`update_get`](#update_get-워치--휴대폰) | 워치 → 휴대폰 | APK 조각 요청 | `update_data` |
 
 ### `paired` (휴대폰 → 워치)
 
@@ -153,13 +155,14 @@ keys       = HKDF-SHA256( ikm = PSK ‖ ECDH 공유값, salt = ①의 n ‖ ②�
 |---|---|---|---|
 | `sync` | `epoch` | 문자열 | 마지막으로 본 epoch. 처음이면 빈 문자열 |
 | `sync` | `seq` | 정수 | 그 epoch에서 마지막으로 저장한 순번. 처음이면 0 |
+| `sync` | `vn` | 문자열 | 워치 앱 버전. v1.2.0부터 보냄 |
 | `epoch` | `epoch` | 문자열 | 휴대폰의 현재 epoch. 서버를 새로 시작할 때마다 바뀜 |
 
 epoch가 같으면 `seq`보다 뒤의 메시지만, 다르면 남아 있는 메시지(최근 100건)를 모두 보냅니다. 겹친 메시지는 워치가 걸러 냅니다.
 
 ```jsonc
 // 요청
-{"t":"sync","epoch":"5b1f0c9e7a2d4483","seq":41}
+{"t":"sync","epoch":"5b1f0c9e7a2d4483","seq":41,"vn":"1.2.0"}
 // 응답
 {"t":"epoch","epoch":"5b1f0c9e7a2d4483"}
 {"t":"msg","seq":42,"room":"9f2c41d07ab3e8561c04","rn":"가족방","g":true,"s":"엄마","x":"올 때 두부 사다 줘","ts":1798000000000,"cr":true}
@@ -211,6 +214,37 @@ epoch가 같으면 `seq`보다 뒤의 메시지만, 다르면 남아 있는 메�
 {"t":"pong"}   // 응답
 ```
 
+### `update_check` (워치 → 휴대폰)
+
+v1.2.0에 추가됐습니다. 이전 휴대폰 앱은 이 메시지를 무시하므로, 워치는 12초 안에 첫 응답이 없으면 휴대폰 앱이 오래된 것으로 안내합니다.
+
+휴대폰은 바로 `checking`으로 답한 뒤 GitHub 릴리스를 확인합니다. 새 버전이 있으면 워치용 APK를 받아 `.sha256`과 비교하고 나서 `available`을 보냅니다.
+
+| 메시지 | 필드 | 형식 | 뜻 |
+|---|---|---|---|
+| `update_check` | `vn` | 문자열 | 워치에 설치된 버전 |
+| `update_info` | `st` | 문자열 | `checking`, `latest`, `available`, `error` |
+| `update_info` | `ver` | 문자열 | 최신 버전 (`latest`, `available`) |
+| `update_info` | `size`, `sha` | 정수, 64자 hex | APK 크기와 SHA-256 (`available`) |
+| `update_info` | `err`, `msg` | 문자열 | [업데이트 오류 코드](#업데이트-오류)와 자세한 내용 (`error`) |
+
+```jsonc
+{"t":"update_check","vn":"1.2.0"}
+{"t":"update_info","st":"checking"}
+{"t":"update_info","st":"available","ver":"1.3.0","size":112640,"sha":"<64자리 hex>"}
+```
+
+### `update_get` (워치 → 휴대폰)
+
+워치가 `off`를 늘려 가며 조각을 하나씩 요청합니다. 조각은 최대 16KB입니다. 15초 안에 답이 없으면 같은 조각을 3번까지 요청합니다. 다 받으면 워치도 크기와 SHA-256을 다시 확인합니다.
+
+```jsonc
+{"t":"update_get","ver":"1.3.0","off":16384}
+{"t":"update_data","ver":"1.3.0","off":16384,"d":"<hex>"}
+// 실패
+{"t":"update_data","ver":"1.3.0","off":16384,"err":"storage"}
+```
+
 ## 5. 오류 코드
 
 ### 핸드셰이크 오류
@@ -238,6 +272,20 @@ epoch가 같으면 `seq`보다 뒤의 메시지만, 다르면 남아 있는 메�
 | `응답 없음 — 카톡에서 확인하세요` | 워치 | 60초 안에 `rr`을 받지 못함. 실제로는 발송됐을 수 있음 |
 | `연결 서비스가 꺼져 있습니다` | 워치 | 워치 앱의 연결 서비스가 멈춤 |
 | `확인 안 됨 — 카톡에서 확인하세요` | 워치 | 결과를 받기 전에 워치 앱이 종료됨 |
+
+### 업데이트 오류
+
+`update_info`와 `update_data`의 `err`는 [공통 릴리스 규약](https://github.com/sesthemt99-spec/Grand-Library/blob/main/docs/RELEASE_CONTRACT.md)의 13종입니다.
+
+| 코드 | 뜻 |
+|---|---|
+| `network`, `timeout` | 연결 실패, 응답 지연 |
+| `rateLimited` | GitHub 요청 한도 초과. `msg`에 남은 시간 |
+| `httpError`, `invalidResponse` | 서버 오류, 읽을 수 없는 응답 |
+| `noApkAsset` | 릴리스에 APK나 `.sha256`이 없음 |
+| `checksumMismatch`, `sizeMismatch` | 해시나 크기가 다름. 받은 파일은 지움 |
+| `storage` | 파일 저장이나 읽기 실패 |
+| `cancelled`, `installPermissionDenied`, `installFailed`, `unsupportedPlatform` | 기기 안에서만 쓰며 주고받지 않음 |
 
 ### 연결 중 오류
 

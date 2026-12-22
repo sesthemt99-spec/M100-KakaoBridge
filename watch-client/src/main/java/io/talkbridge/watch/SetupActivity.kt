@@ -12,6 +12,7 @@ import android.widget.TextView
 import io.talkbridge.core.HandshakeException
 import io.talkbridge.core.PairingManager
 import io.talkbridge.core.Reject
+import io.talkbridge.core.update.UpdateStatus
 import java.io.IOException
 import kotlin.concurrent.thread
 
@@ -22,6 +23,7 @@ class SetupActivity : WatchActivity() {
     private lateinit var code: EditText
     private lateinit var host: EditText
     private lateinit var pair: TextView
+    private lateinit var update: TextView
     private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +52,7 @@ class SetupActivity : WatchActivity() {
             b.text = shapeText(); RoundInsets.apply(this, findViewById(R.id.scroll))
         }
         layoutInflater.button(more, getString(R.string.opt_presets)) { editPresets() }
+        update = layoutInflater.button(more, "") { WatchUpdates.next(this) }
         layoutInflater.button(more, getString(R.string.opt_clear)) {
             confirm(R.string.clear_ask) { Hub.io.execute { Hub.db.clear(); Hub.changed() } }
         }
@@ -69,7 +72,22 @@ class SetupActivity : WatchActivity() {
     }
 
     override fun refresh() {
+        update.text = updateText()
         if (!busy) status.text = listOf(Hub.statusText(this), Hub.detail).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    private fun updateText(): String {
+        val s = WatchUpdates.state
+        return when (s.status) {
+            UpdateStatus.IDLE -> getString(R.string.up_check, WatchUpdates.installed)
+            UpdateStatus.CHECKING -> getString(R.string.up_checking)
+            UpdateStatus.AVAILABLE -> getString(R.string.up_available, s.version, WatchUpdates.sizeKb)
+            UpdateStatus.DOWNLOADING -> getString(R.string.up_downloading, s.percent)
+            UpdateStatus.VERIFYING -> getString(R.string.up_verifying)
+            UpdateStatus.READY_TO_INSTALL -> getString(R.string.up_install, s.version) + if (s.error != null) "\n${s.message}" else ""
+            UpdateStatus.UP_TO_DATE -> getString(R.string.up_latest, s.version)
+            UpdateStatus.FAILED -> getString(R.string.up_failed, s.message)
+        }
     }
 
     private fun startPairing() {

@@ -16,7 +16,9 @@ class BridgeClient(
     private val state: State,
     /** 재접속할 때마다 다시 불러 최신 주소/설정을 반영한다. */
     private val transports: () -> List<ClientTransport>,
-    private val listener: Listener
+    private val listener: Listener,
+    /** 휴대폰에 알려 줄 이 앱의 버전. */
+    private val appVersion: String = ""
 ) {
     interface State {
         var key: ByteArray?
@@ -31,6 +33,7 @@ class BridgeClient(
         /** 저장이 끝난 뒤 반환해야 한다. 반환하면 받은 위치가 전진한다. */
         fun onMessage(msg: ChatMessage)
         fun onReplyResult(rid: String, result: ReplyResult)
+        fun onUpdateMessage(msg: JSONObject) {}
     }
 
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "bridge-timer").apply { isDaemon = true } }
@@ -107,6 +110,9 @@ class BridgeClient(
         if (channel == null) kick()
     }
 
+    /** 연결돼 있을 때만 보낸다. */
+    fun send(o: JSONObject): Boolean = outbox?.offer(o) ?: false
+
     private fun loop() {
         var failures = 0
         while (running) {
@@ -150,7 +156,8 @@ class BridgeClient(
             val ch = withDeadline(link, HANDSHAKE_SEC) { Handshake.client(link, deviceId, deviceName, null, key) }
             val q = LinkedBlockingQueue<JSONObject>()
             q.offer(JSONObject().put("t", "sync").put("epoch", state.cursor.substringBefore(':', ""))
-                .put("seq", state.cursor.substringAfter(':', "0").toLongOrNull() ?: 0L))
+                .put("seq", state.cursor.substringAfter(':', "0").toLongOrNull() ?: 0L)
+                .put("vn", appVersion))
             writer = thread(name = "bridge-tx", isDaemon = true) {
                 try { while (true) ch.send(q.take()) } catch (_: InterruptedException) {} catch (_: IOException) { close(ch) }
             }
@@ -165,6 +172,7 @@ class BridgeClient(
                 lastRx = System.nanoTime()
                 when (o.getString("t")) {
                     "epoch" -> epoch = o.getString("epoch")
+                    "update_info", "update_data" -> listener.onUpdateMessage(o)
                     "msg" -> {
                         listener.onMessage(ChatMessage.fromJson(o))
                         state.cursor = "$epoch:${o.getLong("seq")}"

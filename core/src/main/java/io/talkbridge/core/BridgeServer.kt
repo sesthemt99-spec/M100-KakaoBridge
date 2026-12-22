@@ -24,15 +24,21 @@ class BridgeServer(
     interface Listener {
         /** 실제 답장 발송. 같은 rid 로 두 번 불리지 않는다. */
         fun onReply(room: String, text: String): ReplyResult
-        fun onSessionsChanged(connected: List<String>)
+        fun onSessionsChanged(connected: List<Peer>)
+        /** 워치의 update_* 요청. 오래 걸리는 일은 다른 스레드에서 하고 [respond] 로 답한다. */
+        fun onUpdateRequest(request: JSONObject, respond: (JSONObject) -> Unit) {}
         fun onTransportError(transport: String, message: String)
     }
+
+    /** version 은 워치 앱 버전. 알려 주지 않는 v1.1.0 이하는 null. */
+    data class Peer(val name: String, val version: String?)
 
     private class Buffered(val seq: Long, val msg: ChatMessage)
 
     private inner class Session(val channel: SecureChannel) {
         val queue = LinkedBlockingQueue<JSONObject>(MAX_QUEUE)
         @Volatile var synced = false
+        @Volatile var version: String? = null
         @Volatile var lastRx = System.nanoTime()
         @Volatile var closed = false
 
@@ -87,7 +93,7 @@ class BridgeServer(
         sessions.values.forEach { if (it.synced) it.offer(msg.toJson(b.seq)) }
     }
 
-    fun connected(): List<String> = synchronized(lock) { sessions.values.map { it.channel.peerName } }
+    fun connected(): List<Peer> = synchronized(lock) { sessions.values.map { Peer(it.channel.peerName, it.version) } }
 
     fun disconnect(deviceId: String) { synchronized(lock) { sessions[deviceId] }?.close() }
 
@@ -136,12 +142,12 @@ class BridgeServer(
     private fun handle(s: Session, o: JSONObject) {
         when (o.getString("t")) {
             "ping" -> s.offer(JSONObject().put("t", "pong"))
-            "sync" -> synchronized(lock) {
-                val from = if (o.optString("epoch") == epoch) o.optLong("seq") else 0L
-                s.offer(JSONObject().put("t", "epoch").put("epoch", epoch))
-                buffer.forEach { if (it.seq > from) s.offer(it.msg.toJson(it.seq)) }
-                s.synced = true
+            "sync" -> {
+                s.version = o.optString("vn").take(20).ifEmpty { null }
+                resend(s, o)
+                listener.onSessionsChanged(connected())
             }
+            "update_check", "update_get" -> listener.onUpdateRequest(o) { s.offer(it) }
             "reply" -> {
                 val rid = o.getString("rid")
                 val text = o.getString("x").trim()
@@ -155,6 +161,13 @@ class BridgeServer(
                 s.offer(JSONObject().put("t", "rr").put("rid", rid).put("ok", res.ok).put("err", res.error ?: ""))
             }
         }
+    }
+
+    private fun resend(s: Session, o: JSONObject) = synchronized(lock) {
+        val from = if (o.optString("epoch") == epoch) o.optLong("seq") else 0L
+        s.offer(JSONObject().put("t", "epoch").put("epoch", epoch))
+        buffer.forEach { if (it.seq > from) s.offer(it.msg.toJson(it.seq)) }
+        s.synced = true
     }
 
     private fun closeQuietly(l: FrameLink) { try { l.close() } catch (_: IOException) {} }

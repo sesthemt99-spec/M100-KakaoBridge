@@ -21,6 +21,13 @@ for pair in phone-companion:phone watch-client:watch; do
   [ "$CERT" = "$KEY_SHA" ] || { echo "::error::$NAME 이 고정 릴리스 키로 서명되지 않았어요."; exit 1; }
   BADGING="$("$(tool aapt2)" dump badging "$SRC")"
   grep -q "versionName='$VERSION'" <<< "$BADGING" || { echo "::error::$NAME 의 versionName 이 $VERSION 이 아니에요."; exit 1; }
+  # 앱 안 업데이트에 필요한 권한과 파일 제공자가 빠지지 않았는지 (규약 2장)
+  XML="$("$(tool aapt2)" dump xmltree --file AndroidManifest.xml "$SRC")"
+  APP_ID="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$BADGING")"
+  [ "$module" = phone-companion ] && PROVIDER=androidx.core.content.FileProvider || PROVIDER="$APP_ID.ApkProvider"
+  for need in android.permission.REQUEST_INSTALL_PACKAGES "$PROVIDER" "$APP_ID.update_files"; do
+    grep -qF "\"$need\"" <<< "$XML" || { echo "::error::$NAME 매니페스트에 $need 가 없어요."; exit 1; }
+  done
   cp "$SRC" "dist/$NAME"
   ( cd dist && sha256sum "$NAME" > "$NAME.sha256" && sha256sum -c "$NAME.sha256" )
 done

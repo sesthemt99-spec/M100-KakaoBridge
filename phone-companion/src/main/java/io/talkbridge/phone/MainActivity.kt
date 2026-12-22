@@ -21,6 +21,8 @@ import android.widget.TextView
 import io.talkbridge.core.DEFAULT_PORT
 import io.talkbridge.core.PairingManager
 import io.talkbridge.core.TcpServerTransport
+import io.talkbridge.core.update.SemVer
+import io.talkbridge.core.update.UpdateStatus
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import kotlin.concurrent.thread
@@ -33,6 +35,15 @@ class MainActivity : Activity() {
         click(R.id.grant_battery) { requestBatteryExemption() }
         click(R.id.pair) { newCode() }
         click(R.id.self_test) { SelfTest.post(this) }
+        click(R.id.update) {
+            when (Updates.state.status) {
+                UpdateStatus.AVAILABLE -> Updates.download()
+                UpdateStatus.DOWNLOADING -> Updates.cancel()
+                UpdateStatus.READY_TO_INSTALL -> Updates.install(this)
+                else -> Updates.check()
+            }
+        }
+        toggle(R.id.sw_update, Updates.autoCheck) { on -> Updates.autoCheck = on }
         toggle(R.id.sw_enabled, Bridge.store.enabled) { on ->
             Bridge.store.enabled = on
             if (on) BridgeService.start(this) else BridgeService.stop(this)
@@ -45,10 +56,16 @@ class MainActivity : Activity() {
         }
         if (needs(Manifest.permission.POST_NOTIFICATIONS, 33)) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         if (Bridge.store.enabled) BridgeService.start(this)
+        Updates.autoCheckIfDue()
     }
 
-    override fun onResume() { super.onResume(); Bridge.onChange = ::refresh; refresh() }
-    override fun onPause() { Bridge.onChange = null; super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        Bridge.onChange = ::refresh; Updates.onChange = ::refresh
+        refresh()
+        Updates.onResume(this)
+    }
+    override fun onPause() { Bridge.onChange = null; Updates.onChange = null; super.onPause() }
     override fun onRequestPermissionsResult(code: Int, p: Array<out String>, r: IntArray) { if (code == 2) restart(); refresh() }
 
     private fun needs(perm: String, sdk: Int) =
@@ -82,13 +99,16 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.grant_listener).visibility = if (listener) View.GONE else View.VISIBLE
         findViewById<View>(R.id.grant_battery).visibility = if (exempt) View.GONE else View.VISIBLE
         val lines = mutableListOf<String>()
+        if (Updates.state.status == UpdateStatus.AVAILABLE) lines += getString(R.string.up_notice, Updates.state.version)
         lines += getString(if (!listener) R.string.st_no_listener else if (Bridge.listenerConnected) R.string.st_listener_ok else R.string.st_listener_wait)
         if (!exempt) lines += getString(R.string.st_battery)
-        lines += if (Bridge.connected.isEmpty()) getString(R.string.st_no_watch) else getString(R.string.st_watch, Bridge.connected.joinToString())
+        lines += if (Bridge.connected.isEmpty()) getString(R.string.st_no_watch) else getString(R.string.st_watch, Bridge.connected.joinToString { "${it.name} (${it.version ?: getString(R.string.old_watch)})" })
         if (Bridge.store.wifi) lines += getString(R.string.st_address, addresses().ifEmpty { listOf("-") }.joinToString { "$it:$DEFAULT_PORT" })
         lines += getString(R.string.st_forwarded, Bridge.forwarded)
         Bridge.errors.forEach { (k, v) -> lines += "⚠ $k: $v" }
         findViewById<TextView>(R.id.status).text = lines.joinToString("\n")
+
+        showUpdate()
 
         val box = findViewById<LinearLayout>(R.id.devices)
         box.removeAllViews()
@@ -103,6 +123,37 @@ class MainActivity : Activity() {
             })
         }
         if (box.childCount == 0) box.addView(TextView(this).apply { setText(R.string.no_devices) })
+    }
+
+    private fun showUpdate() {
+        val s = Updates.state
+        findViewById<Button>(R.id.update).run {
+            isEnabled = s.status != UpdateStatus.CHECKING && s.status != UpdateStatus.VERIFYING
+            text = when (s.status) {
+                UpdateStatus.AVAILABLE -> getString(R.string.up_download, s.version)
+                UpdateStatus.DOWNLOADING -> getString(R.string.up_cancel)
+                UpdateStatus.READY_TO_INSTALL -> getString(R.string.up_install, s.version)
+                else -> getString(R.string.up_check)
+            }
+        }
+        val lines = mutableListOf(getString(R.string.up_current, Updates.installed))
+        lines += when (s.status) {
+            UpdateStatus.IDLE -> emptyList()
+            UpdateStatus.CHECKING -> listOf(getString(R.string.up_checking))
+            UpdateStatus.AVAILABLE -> listOf(getString(R.string.up_available, s.version))
+            UpdateStatus.DOWNLOADING -> listOf(getString(R.string.up_downloading, s.percent))
+            UpdateStatus.VERIFYING -> listOf(getString(R.string.up_verifying))
+            UpdateStatus.READY_TO_INSTALL -> listOf(if (s.error != null) "⚠ ${s.message}" else getString(R.string.up_ready))
+            UpdateStatus.UP_TO_DATE -> listOf(getString(R.string.up_latest))
+            UpdateStatus.FAILED -> listOf("⚠ ${s.message}")
+        }
+        val latest = Updates.latest
+        for (w in Bridge.connected) {
+            val v = w.version?.let(SemVer::parse)
+            if (v == null) lines += getString(R.string.up_watch_old, w.name)
+            else if (latest != null && v < latest) lines += getString(R.string.up_watch, w.name, v, latest)
+        }
+        findViewById<TextView>(R.id.update_status).text = lines.joinToString("\n")
     }
 
     private fun addresses(): List<String> = try {

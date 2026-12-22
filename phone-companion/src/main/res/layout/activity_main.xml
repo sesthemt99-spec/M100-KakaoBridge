@@ -22,5 +22,12 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp"
             android:text="@string/devices" android:textSize="16sp" android:textStyle="bold" android:textColor="#16211C" />
         <LinearLayout android:id="@+id/devices" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+            android:text="@string/up_title" android:textSize="16sp" android:textStyle="bold" android:textColor="#16211C" />
+        <TextView android:id="@+id/update_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:lineSpacingExtra="4dp" android:textSize="14sp" />
+        <Button android:id="@+id/update" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/up_check" />
+        <Switch android:id="@+id/sw_update" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/up_auto" android:textSize="16sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/up_signature" android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

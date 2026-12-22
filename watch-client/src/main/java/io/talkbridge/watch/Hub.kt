@@ -15,10 +15,11 @@ import io.talkbridge.core.Crypto
 import io.talkbridge.core.DEFAULT_PORT
 import io.talkbridge.core.ReplyResult
 import io.talkbridge.core.TcpClientTransport
+import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class App : Application() {
-    override fun onCreate() { super.onCreate(); Hub.init(this) }
+    override fun onCreate() { super.onCreate(); Hub.init(this); WatchUpdates.init(this) }
 }
 
 /** 화면과 서비스가 함께 쓰는 상태. DB 작업은 전부 [io] 한 스레드에서 한다. */
@@ -48,7 +49,7 @@ object Hub : BridgeClient.Listener {
     fun changed() { ui.post { onChange?.invoke() } }
 
     @Synchronized private fun client(): BridgeClient = client ?: BridgeClient(
-        prefs.deviceId, Build.MODEL ?: "M100", prefs, ::transports, this
+        prefs.deviceId, Build.MODEL ?: "M100", prefs, ::transports, this, WatchUpdates.installed
     ).also { client = it }
 
     @Synchronized fun startLink() { client().start() }
@@ -58,6 +59,9 @@ object Hub : BridgeClient.Listener {
 
     /** 블로킹. UI 스레드에서 부르지 않는다. */
     fun pair(code: String) = client().pair(code)
+
+    fun sendToPhone(o: JSONObject) = client?.send(o) ?: false
+    override fun onUpdateMessage(msg: JSONObject) { LinkService.instance?.holdCpu(); WatchUpdates.onMessage(msg) }
 
     fun unpair() { prefs.key = null; prefs.cursor = ""; reconnect() }
 
