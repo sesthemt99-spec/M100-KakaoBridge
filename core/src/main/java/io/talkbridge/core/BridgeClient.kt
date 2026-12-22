@@ -80,7 +80,7 @@ class BridgeClient(
             try {
                 val link = t.connect()
                 try {
-                    withDeadline(link, PAIR_SEC) {
+                    withDeadline(link, PairingManager.HANDSHAKE_SEC) {
                         val ch = Handshake.client(link, deviceId, deviceName, code, null)
                         val o = ch.receive()
                         if (o.optString("t") != "paired") throw IOException("unexpected message")
@@ -218,7 +218,6 @@ class BridgeClient(
         private const val PING_SEC = 45L
         private const val PONG_SEC = 15L
         private const val HANDSHAKE_SEC = 15L
-        private const val PAIR_SEC = 40L          // 저사양 CPU 의 PBKDF2 시간을 감안
         const val REPLY_TIMEOUT_SEC = 60L
     }
 }

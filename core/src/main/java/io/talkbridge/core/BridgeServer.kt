@@ -17,7 +17,9 @@ class BridgeServer(
     private val store: DeviceStore,
     private val pairing: PairingManager,
     private val transports: List<ServerTransport>,
-    private val listener: Listener
+    private val listener: Listener,
+    private val handshakeMs: Long = HANDSHAKE_MS,
+    private val pairingMs: Long = PairingManager.HANDSHAKE_SEC * 1000
 ) {
     interface Listener {
         /** 실제 답장 발송. 같은 rid 로 두 번 불리지 않는다. */
@@ -97,8 +99,12 @@ class BridgeServer(
     private fun serve(link: FrameLink, timer: ScheduledExecutorService) {
         if (!handshakes.tryAcquire()) { closeQuietly(link); return }
         val r = try {
-            val guard = timer.schedule({ closeQuietly(link) }, HANDSHAKE_SEC, TimeUnit.SECONDS)
-            Handshake.server(link, serverId, serverName, store, pairing).also { guard.cancel(false) }
+            fun closeAfter(ms: Long) = timer.schedule({ closeQuietly(link) }, ms, TimeUnit.MILLISECONDS)
+            var guard = closeAfter(handshakeMs)
+            Handshake.server(link, serverId, serverName, store, pairing) {
+                guard.cancel(false)
+                guard = closeAfter(pairingMs)
+            }.also { guard.cancel(false) }
         } catch (_: Exception) {      // 인증 실패, 연결 끊김, 종료 중인 타이머
             closeQuietly(link); return
         } finally { handshakes.release() }
@@ -156,7 +162,7 @@ class BridgeServer(
     companion object {
         const val BUFFER = 100
         private const val MAX_QUEUE = BUFFER * 3
-        private const val HANDSHAKE_SEC = 15L
+        private const val HANDSHAKE_MS = 15_000L
         private const val IDLE_NS = 12 * 60 * 1_000_000_000L
     }
 }
