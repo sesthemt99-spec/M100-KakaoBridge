@@ -6,7 +6,7 @@
 카카오톡 APK는 건드리지 않으며, 외부 서버도 쓰지 않습니다.
 
 - **APK 받기:** [최신 릴리스](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/latest)
-- **변경 내역:** [CHANGELOG.md](CHANGELOG.md)
+- **변경 내역:** [CHANGELOG.md](CHANGELOG.md) · [전체 릴리스](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases)
 
 ![워치 화면: 대화 목록, 메시지, 답장, 설정 (사각 480×640, 원형 466×466, 소형 240×240)](docs/screens.png)
 
