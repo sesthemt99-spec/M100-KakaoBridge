@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">톡브리지</string>
+    <string name="listener_name">톡브리지 알림 전달</string>
+    <string name="channel_service">연결 유지</string>
+    <string name="channel_selftest">자체 시험</string>
+    <string name="service_running">워치로 알림을 전달하는 중</string>
+    <string name="intro">이 휴대폰의 카카오톡 알림을 페어링한 워치로만 보냅니다. 메시지는 휴대폰에 저장하지 않습니다.</string>
+    <string name="grant_listener">1. 알림 접근 허용</string>
+    <string name="grant_battery">2. 배터리 최적화에서 제외</string>
+    <string name="enabled">전달 켜기</string>
+    <string name="wifi">Wi-Fi 연결 받기</string>
+    <string name="bt">블루투스 연결 받기</string>
+    <string name="pair">워치 페어링 토큰 만들기</string>
+    <string name="code_making">만드는 중…</string>
+    <string name="code_ready">%1$s\n%2$d분 안에 워치에 입력하세요</string>
+    <string name="self_test">시험 메시지 보내기</string>
+    <string name="devices">페어링한 워치</string>
+    <string name="no_devices">없음</string>
+    <string name="device_remove">%1$s 연결 해제</string>
+    <string name="device_remove_ask">%1$s 의 키를 지울까요? 다시 쓰려면 새로 페어링해야 합니다.</string>
+    <string name="remove">지우기</string>
+    <string name="reply">답장</string>
+    <string name="selftest_sender">시험 친구</string>
+    <string name="selftest_text">워치에서 답장해 보세요 (%1$d)</string>
+    <string name="selftest_reply">워치 답장 도착: %1$s</string>
+    <string name="st_no_listener">⚠ 알림 접근이 꺼져 있어 메시지를 읽을 수 없습니다</string>
+    <string name="st_listener_ok">알림 접근: 정상</string>
+    <string name="st_listener_wait">⚠ 알림 접근은 켜졌지만 시스템 연결을 기다리는 중입니다</string>
+    <string name="st_battery">⚠ 배터리 최적화 대상이라 화면이 꺼지면 끊길 수 있습니다</string>
+    <string name="st_no_watch">연결된 워치 없음</string>
+    <string name="st_watch">연결됨: %1$s</string>
+    <string name="st_address">주소: %1$s</string>
+    <string name="st_forwarded">전달한 메시지: %1$d</string>
+</resources>

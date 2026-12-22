@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">톡 워치</string>
+    <string name="channel_service">연결 유지</string>
+    <string name="channel_message">새 메시지</string>
+    <string name="st_connected">● 연결됨</string>
+    <string name="st_connecting">연결하는 중…</string>
+    <string name="st_offline">연결 끊김 · 눌러서 재시도</string>
+    <string name="st_not_paired">페어링 필요 · 눌러서 설정</string>
+    <string name="st_rejected">휴대폰이 거부함 · 다시 페어링하세요</string>
+    <string name="st_stopped">꺼짐</string>
+    <string name="empty">새 메시지가 오면 여기에 보입니다</string>
+    <string name="empty_unpaired">설정에서 휴대폰과 페어링하세요</string>
+    <string name="settings">설정</string>
+    <string name="reply">답장</string>
+    <string name="reply_to">%1$s에게</string>
+    <string name="voice">음성</string>
+    <string name="keyboard">키보드</string>
+    <string name="input_hint">직접 입력</string>
+    <string name="send">보내기</string>
+    <string name="sending">보내는 중…</string>
+    <string name="failed">실패: %1$s</string>
+    <string name="resend">다시 보내기</string>
+    <string name="resend_ask">다시 보낼까요? 이미 전송됐을 수도 있습니다.\n\n%1$s</string>
+    <string name="voice_prompt">답장할 말을 하세요</string>
+    <string name="voice_missing">이 워치에 음성 인식 앱이 없습니다. 키보드를 쓰거나 음성 입력이 되는 키보드를 설치하세요.</string>
+    <string name="err_interrupted">확인 안 됨 — 카톡에서 확인하세요</string>
+    <string name="err_stopped">연결 서비스가 꺼져 있습니다</string>
+    <string name="code_hint">휴대폰의 12자리 토큰</string>
+    <string name="host_hint">휴대폰 IP (비우면 자동)</string>
+    <string name="pair">페어링</string>
+    <string name="pairing">페어링하는 중… 최대 40초</string>
+    <string name="paired">페어링했습니다</string>
+    <string name="code_length">숫자 12자리를 입력하세요</string>
+    <string name="pair_bad_code">토큰이 다릅니다</string>
+    <string name="pair_closed">토큰이 만료됐습니다. 휴대폰에서 새로 만드세요</string>
+    <string name="pair_mismatch">앱 버전이 서로 다릅니다</string>
+    <string name="pair_unreachable">휴대폰을 찾지 못했습니다. 같은 Wi-Fi 인지 확인하거나 IP 를 입력하세요</string>
+    <string name="opt_mode">연결: %1$s</string>
+    <string name="mode_wifi">Wi-Fi</string>
+    <string name="mode_bt">블루투스</string>
+    <string name="mode_auto">자동</string>
+    <string name="opt_bt">BT 기기: %1$s</string>
+    <string name="none">없음</string>
+    <string name="bt_none">시스템 설정에서 휴대폰과 블루투스를 먼저 연결하세요</string>
+    <string name="opt_vibrate">진동</string>
+    <string name="opt_popup">메시지 바로 띄우기</string>
+    <string name="opt_awake">항상 깨어 있기(배터리↑)</string>
+    <string name="opt_shape">화면: %1$s</string>
+    <string name="shape_auto">자동</string>
+    <string name="shape_round">원형</string>
+    <string name="shape_square">사각</string>
+    <string name="opt_presets">빠른 답장 편집</string>
+    <string name="presets_hint">한 줄에 하나씩</string>
+    <string name="save">저장</string>
+    <string name="opt_clear">대화 기록 지우기</string>
+    <string name="clear_ask">워치에 저장된 대화를 모두 지울까요?</string>
+    <string name="opt_unpair">페어링 해제</string>
+    <string name="unpair_ask">이 워치의 페어링 키를 지울까요?</string>
+    <string name="on">켬</string>
+    <string name="off">끔</string>
+    <string-array name="default_presets">
+        <item>네</item>
+        <item>잠시만요</item>
+        <item>도착했어요</item>
+        <item>지금 가는 중이에요</item>
+        <item>나중에 연락할게요</item>
+    </string-array>
+</resources>

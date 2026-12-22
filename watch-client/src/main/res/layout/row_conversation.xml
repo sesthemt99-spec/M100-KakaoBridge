@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:paddingTop="5dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bubble_other"
+        android:minHeight="50dp" android:gravity="center_vertical" android:orientation="vertical" android:duplicateParentState="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:ellipsize="end" android:maxLines="1" android:textColor="@color/text" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginLeft="6dp" android:textColor="@color/muted" android:textSize="11sp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView android:id="@+id/last" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:ellipsize="end" android:maxLines="1" android:textColor="@color/muted" android:textSize="13sp" />
+            <TextView android:id="@+id/unread" android:layout_width="wrap_content" android:layout_height="18dp"
+                android:layout_marginLeft="6dp" android:minWidth="18dp" android:gravity="center" android:paddingLeft="5dp" android:paddingRight="5dp"
+                android:background="@drawable/badge" android:textColor="@color/on_accent" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

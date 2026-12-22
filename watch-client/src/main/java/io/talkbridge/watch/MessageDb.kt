@@ -1,0 +1,91 @@
+package io.talkbridge.watch
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import io.talkbridge.core.ChatMessage
+
+class Conversation(val room: String, val name: String, val lastText: String, val lastTs: Long, val unread: Int)
+
+/** status: 0 받은 메시지, 1 보내는 중, 2 보냄, 3 실패 */
+class Bubble(val id: String, val sender: String, val text: String, val ts: Long, val status: Int, val error: String)
+
+/** 저장량에 상한을 둔 작은 DB (방 30개 × 메시지 60개). */
+class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 1) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE conv(room TEXT PRIMARY KEY, name TEXT, last TEXT, ts INTEGER, unread INTEGER, grp INTEGER)")
+        db.execSQL("CREATE TABLE msg(id TEXT PRIMARY KEY, room TEXT, sender TEXT, body TEXT, ts INTEGER, status INTEGER, error TEXT)")
+        db.execSQL("CREATE INDEX msg_room ON msg(room, ts)")
+    }
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
+
+    private inline fun <T> tx(block: (SQLiteDatabase) -> T): T = writableDatabase.let { db ->
+        db.beginTransaction()
+        try { block(db).also { db.setTransactionSuccessful() } } finally { db.endTransaction() }
+    }
+
+    /** 새 메시지면 true. 이미 있으면 아무것도 바꾸지 않는다. */
+    fun insertIncoming(m: ChatMessage, read: Boolean): Boolean = tx { db ->
+        val v = ContentValues().apply {
+            put("id", m.id); put("room", m.room); put("sender", m.sender); put("body", m.text)
+            put("ts", m.ts); put("status", 0); put("error", "")
+        }
+        if (db.insertWithOnConflict("msg", null, v, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return@tx false
+        val last = if (m.group) "${m.sender}: ${m.text}" else m.text
+        touch(db, m.room, m.roomName, last, m.ts, m.group)
+        if (!read) db.execSQL("UPDATE conv SET unread=unread+1 WHERE room=?", arrayOf(m.room))
+        trim(db, m.room)
+        true
+    }
+
+    fun insertOutgoing(rid: String, room: String, text: String, ts: Long) = tx { db ->
+        db.insert("msg", null, ContentValues().apply {
+            put("id", rid); put("room", room); put("sender", ""); put("body", text); put("ts", ts); put("status", 1); put("error", "")
+        })
+        db.execSQL("UPDATE conv SET last=?, ts=? WHERE room=?", arrayOf<Any>(text, ts, room))
+        trim(db, room)
+    }
+
+    fun setResult(rid: String, error: String?) {
+        writableDatabase.execSQL("UPDATE msg SET status=?, error=? WHERE id=?", arrayOf<Any>(if (error == null) 2 else 3, error ?: "", rid))
+    }
+
+    /** 앱이 죽기 전에 결과를 못 받은 답장은 다시 보내지 않고 실패로 표시한다(이중 발송 방지). */
+    fun failStale(error: String) {
+        writableDatabase.execSQL("UPDATE msg SET status=3, error=? WHERE status=1", arrayOf<Any>(error))
+    }
+
+    fun delete(id: String) { writableDatabase.delete("msg", "id=?", arrayOf(id)) }
+    fun markRead(room: String) = writableDatabase.execSQL("UPDATE conv SET unread=0 WHERE room=?", arrayOf(room))
+    fun clear() = tx { it.delete("msg", null, null); it.delete("conv", null, null); Unit }
+
+    private fun touch(db: SQLiteDatabase, room: String, name: String, last: String, ts: Long, group: Boolean) {
+        db.execSQL("INSERT OR IGNORE INTO conv VALUES(?,?,?,?,0,?)", arrayOf<Any>(room, name, last, 0, if (group) 1 else 0))
+        db.execSQL("UPDATE conv SET name=?, last=?, ts=? WHERE room=? AND ts<=?", arrayOf<Any>(name, last, ts, room, ts))
+    }
+
+    private fun trim(db: SQLiteDatabase, room: String) {
+        db.execSQL("DELETE FROM msg WHERE room=? AND id NOT IN (SELECT id FROM msg WHERE room=? ORDER BY ts DESC, rowid DESC LIMIT $PER_ROOM)", arrayOf(room, room))
+        db.execSQL("DELETE FROM conv WHERE room NOT IN (SELECT room FROM conv ORDER BY ts DESC LIMIT $ROOMS)")
+        db.execSQL("DELETE FROM msg WHERE room NOT IN (SELECT room FROM conv)")
+    }
+
+    fun conversations(): List<Conversation> =
+        readableDatabase.rawQuery("SELECT room,name,last,ts,unread FROM conv ORDER BY ts DESC", null)
+            .map { Conversation(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getInt(4)) }
+
+    fun messages(room: String): List<Bubble> =
+        readableDatabase.rawQuery("SELECT id,sender,body,ts,status,error FROM msg WHERE room=? ORDER BY ts, rowid", arrayOf(room))
+            .map { Bubble(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getInt(4), it.getString(5)) }
+
+    fun roomName(room: String): String? =
+        readableDatabase.rawQuery("SELECT name FROM conv WHERE room=?", arrayOf(room)).map { it.getString(0) }.firstOrNull()
+
+    private inline fun <T> Cursor.map(f: (Cursor) -> T): List<T> = use { c ->
+        ArrayList<T>(c.count).apply { while (c.moveToNext()) add(f(c)) }
+    }
+
+    companion object { const val ROOMS = 30; const val PER_ROOM = 60 }
+}

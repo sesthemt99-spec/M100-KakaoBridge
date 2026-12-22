@@ -1,0 +1,162 @@
+package io.talkbridge.core
+
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** 휴대폰 쪽 엔진. Android 에 의존하지 않아서 JVM 에서 그대로 테스트한다. */
+class BridgeServer(
+    private val serverId: String,
+    private val serverName: String,
+    private val store: DeviceStore,
+    private val pairing: PairingManager,
+    private val transports: List<ServerTransport>,
+    private val listener: Listener
+) {
+    interface Listener {
+        /** 실제 답장 발송. 같은 rid 로 두 번 불리지 않는다. */
+        fun onReply(room: String, text: String): ReplyResult
+        fun onSessionsChanged(connected: List<String>)
+        fun onTransportError(transport: String, message: String)
+    }
+
+    private class Buffered(val seq: Long, val msg: ChatMessage)
+
+    private inner class Session(val channel: SecureChannel) {
+        val queue = LinkedBlockingQueue<JSONObject>(MAX_QUEUE)
+        @Volatile var synced = false
+        @Volatile var lastRx = System.nanoTime()
+        @Volatile var closed = false
+
+        fun offer(o: JSONObject) { if (!queue.offer(o)) close() }  // 못 따라오면 끊고, 재접속 때 다시 동기화한다
+
+        fun startWriter() = thread(isDaemon = true, name = "bridge-tx") {
+            try {
+                while (!closed) channel.send(queue.take())
+            } catch (_: IOException) { close() } catch (_: InterruptedException) { }
+        }.also { writer = it }
+
+        private var writer: Thread? = null
+        fun close() {
+            closed = true
+            writer?.interrupt()
+            try { channel.close() } catch (_: IOException) {}
+        }
+    }
+
+    private val epoch = Crypto.hex(Crypto.random(8))   // 프로세스가 바뀌면 seq 도 새로 시작한다
+    private val lock = Any()
+    private var seq = 0L
+    private val buffer = ArrayDeque<Buffered>()
+    private val sessions = LinkedHashMap<String, Session>()
+    private var stopped = false
+    private val handshakes = Semaphore(4)
+    private val replies = object : LinkedHashMap<String, ReplyResult>() {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ReplyResult>) = size > 200
+    }
+    private var timer: ScheduledExecutorService? = null
+
+    fun start() {
+        val t = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "bridge-timer").apply { isDaemon = true } }
+        timer = t
+        t.scheduleWithFixedDelay({ dropIdle() }, 60, 60, TimeUnit.SECONDS)
+        transports.forEach { tr ->
+            tr.start({ link -> thread(isDaemon = true, name = "bridge-rx") { serve(link, t) } },
+                { listener.onTransportError(tr.name, it) })
+        }
+    }
+
+    fun stop() {
+        transports.forEach { it.stop() }
+        timer?.shutdownNow()
+        synchronized(lock) { stopped = true; sessions.values.toList() }.forEach { it.close() }
+    }
+
+    fun publish(msg: ChatMessage) = synchronized(lock) {
+        val b = Buffered(++seq, msg)
+        buffer.addLast(b)
+        while (buffer.size > BUFFER) buffer.removeFirst()
+        sessions.values.forEach { if (it.synced) it.offer(msg.toJson(b.seq)) }
+    }
+
+    fun connected(): List<String> = synchronized(lock) { sessions.values.map { it.channel.peerName } }
+
+    fun disconnect(deviceId: String) { synchronized(lock) { sessions[deviceId] }?.close() }
+
+    private fun dropIdle() {
+        val now = System.nanoTime()
+        synchronized(lock) { sessions.values.filter { now - it.lastRx > IDLE_NS } }.forEach { it.close() }
+    }
+
+    private fun serve(link: FrameLink, timer: ScheduledExecutorService) {
+        if (!handshakes.tryAcquire()) { closeQuietly(link); return }
+        val r = try {
+            val guard = timer.schedule({ closeQuietly(link) }, HANDSHAKE_SEC, TimeUnit.SECONDS)
+            Handshake.server(link, serverId, serverName, store, pairing).also { guard.cancel(false) }
+        } catch (_: Exception) {      // 인증 실패, 연결 끊김, 종료 중인 타이머
+            closeQuietly(link); return
+        } finally { handshakes.release() }
+
+        val s = Session(r.channel)
+        val id = r.channel.peerId
+        s.startWriter()
+        r.newKey?.let { s.offer(JSONObject().put("t", "paired").put("key", Crypto.hex(it))) }
+        synchronized(lock) {
+            if (stopped) { s.close(); return }                // 종료하는 사이에 끝난 핸드셰이크
+            sessions.put(id, s)
+        }?.close()                                            // 같은 워치의 이전 연결은 새 연결로 대체
+        listener.onSessionsChanged(connected())
+        try {
+            while (true) {
+                val o = r.channel.receive()
+                s.lastRx = System.nanoTime()
+                handle(s, o)
+            }
+        } catch (_: IOException) {
+        } catch (_: JSONException) {
+        } finally {
+            s.close()
+            synchronized(lock) { if (sessions[id] === s) sessions.remove(id) }
+            listener.onSessionsChanged(connected())
+        }
+    }
+
+    private fun handle(s: Session, o: JSONObject) {
+        when (o.getString("t")) {
+            "ping" -> s.offer(JSONObject().put("t", "pong"))
+            "sync" -> synchronized(lock) {
+                val from = if (o.optString("epoch") == epoch) o.optLong("seq") else 0L
+                s.offer(JSONObject().put("t", "epoch").put("epoch", epoch))
+                buffer.forEach { if (it.seq > from) s.offer(it.msg.toJson(it.seq)) }
+                s.synced = true
+            }
+            "reply" -> {
+                val rid = o.getString("rid")
+                val text = o.getString("x").trim()
+                val res = synchronized(replies) {
+                    replies[rid] ?: when {
+                        text.isEmpty() -> ReplyResult("빈 메시지입니다")
+                        text.length > MAX_REPLY -> ReplyResult("메시지가 너무 깁니다")
+                        else -> listener.onReply(o.getString("room"), text)
+                    }.also { replies[rid] = it }
+                }
+                s.offer(JSONObject().put("t", "rr").put("rid", rid).put("ok", res.ok).put("err", res.error ?: ""))
+            }
+        }
+    }
+
+    private fun closeQuietly(l: FrameLink) { try { l.close() } catch (_: IOException) {} }
+
+    companion object {
+        const val BUFFER = 100
+        private const val MAX_QUEUE = BUFFER * 3
+        private const val HANDSHAKE_SEC = 15L
+        private const val IDLE_NS = 12 * 60 * 1_000_000_000L
+    }
+}

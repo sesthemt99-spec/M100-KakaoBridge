@@ -1,0 +1,143 @@
+name: Release
+
+# 공통 릴리스 규약: https://github.com/sesthemt99-spec/Grand-Library/blob/main/docs/RELEASE_CONTRACT.md
+#
+# 버전 기준: gradle.properties 의 bridge.versionName / bridge.versionCode (두 앱 공통).
+# main 에 PR 이 병합되면
+#   - 제목에 [release] 가 있거나 버전이 최신 정식 태그보다 높으면 → vX.Y.Z 태그와 Release
+#   - 제목에 [no-release] 또는 [skip release] 가 있으면 → 버전이 올랐어도 건너뜀
+#   - 같은 태그가 이미 있으면 → 실패하지 않고 건너뜀
+# vX.Y.Z-rc.N / -beta.N 태그를 직접 푸시하면 프리릴리스로 올린다.
+# 고정 서명 키(Secrets)가 없으면 실패하며, 태그와 Release 를 만들지 않는다.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  push:
+    tags: ["v*-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  decide:
+    name: 릴리스 여부 판단
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+      prerelease: ${{ steps.decide.outputs.prerelease }}
+      version: ${{ steps.decide.outputs.version }}
+      tag: ${{ steps.decide.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          REF_NAME: ${{ github.ref_name }}
+        run: bash .github/scripts/decide.sh
+
+  release:
+    name: 서명 빌드 · 태그 · GitHub Release
+    needs: decide
+    if: needs.decide.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.decide.outputs.version }}
+      TAG: ${{ needs.decide.outputs.tag }}
+      PRERELEASE: ${{ needs.decide.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 고정 서명 키 복원 (없으면 실패)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          for v in KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+            [ -n "${!v}" ] || { echo "::error::Secret '${v/#KEYSTORE_BASE64/ANDROID_KEYSTORE_BASE64}' 가 없어 릴리스를 멈춰요. README 의 '서명 키' 절 참고."; exit 1; }
+          done
+          umask 077
+          KS="$RUNNER_TEMP/release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -di > "$KS"
+          keytool -list -keystore "$KS" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null \
+            || { echo "::error::키스토어 비밀번호나 별칭이 맞지 않아요."; exit 1; }
+          echo "ANDROID_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+
+      - name: Android SDK 확인
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager | sort | tail -n1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+
+      - uses: gradle/actions/setup-gradle@v3
+
+      - name: 단위 테스트 · 서명 빌드
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew testReleaseUnitTest assembleRelease --no-daemon
+
+      - name: 서명 · 버전 확인, 이름과 체크섬
+        id: package
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          EXPECTED_CERT: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: bash .github/scripts/package.sh
+
+      - name: 태그 · Release 생성, 올린 자산 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERT: ${{ steps.package.outputs.cert }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PR_NUMBER" ]; then SOURCE="PR #$PR_NUMBER 병합으로 만든 릴리스입니다."; else SOURCE="$GITHUB_REF_NAME 에서 만든 릴리스입니다."; fi
+          export SOURCE
+          bash .github/scripts/notes.sh > "$RUNNER_TEMP/notes.md"
+
+          if [ "$PRERELEASE" = true ]; then
+            FLAGS=(--prerelease --latest=false)
+          else
+            FLAGS=(--latest)
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "$TAG"
+            git push origin "refs/tags/$TAG"
+            # Release 를 못 만들면 태그도 되돌린다. 태그만 남으면 다음 실행이 건너뛰기 때문이다.
+            trap 'gh release delete "$TAG" --yes 2>/dev/null || true; git push origin ":refs/tags/$TAG" || true' ERR
+          fi
+          gh release create "$TAG" dist/* --title "M100 KakaoBridge $TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag "${FLAGS[@]}"
+
+          rm -rf verify; mkdir verify
+          gh release download "$TAG" -D verify
+          diff -r dist verify
+          [ "$(gh release view "$TAG" --json isPrerelease -q .isPrerelease)" = "$PRERELEASE" ]
+          gh release view "$TAG" --json url -q '"### Release: " + .url' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 키 삭제
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

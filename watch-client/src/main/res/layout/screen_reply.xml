@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/scroll"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:scrollbars="none"
+    android:overScrollMode="never" android:background="@android:color/black">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:focusable="true" android:focusableInTouchMode="true">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:ellipsize="end" android:maxLines="1" android:minHeight="28dp" android:textColor="@color/accent" android:textSize="14sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:id="@+id/voice" style="@style/Pill" android:layout_width="0dp" android:layout_weight="1" android:layout_marginRight="3dp" android:text="@string/voice" />
+            <TextView android:id="@+id/keyboard" style="@style/Pill" android:layout_width="0dp" android:layout_weight="1" android:layout_marginLeft="3dp" android:text="@string/keyboard" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/presets" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <EditText android:id="@+id/input" style="@style/Field" android:hint="@string/input_hint" android:imeOptions="actionSend"
+            android:inputType="textCapSentences|textAutoCorrect" android:maxLength="1000" />
+        <TextView android:id="@+id/send" style="@style/Pill" android:layout_marginTop="6dp" android:background="@drawable/button_accent"
+            android:text="@string/send" android:textColor="@color/on_accent" android:textStyle="bold" />
+    </LinearLayout>
+</ScrollView>
