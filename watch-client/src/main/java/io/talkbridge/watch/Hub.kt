@@ -14,6 +14,7 @@ import io.talkbridge.core.ClientTransport
 import io.talkbridge.core.Crypto
 import io.talkbridge.core.DEFAULT_PORT
 import io.talkbridge.core.ReplyResult
+import io.talkbridge.core.Slot
 import io.talkbridge.core.TcpClientTransport
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -108,6 +109,28 @@ object Hub : BridgeClient.Listener {
             if (c == null) onReplyResult(rid, ReplyResult(app.getString(R.string.err_stopped))) else c.reply(rid, room, text)
         }
     }
+
+    /**
+     * 고정 방 선톡. 어느 대화에 보여 줄지 정해 [opened] 로 알려 준다.
+     * 이름이 같은 대화가 하나면 거기에, 없거나 여러 개면 선톡 전용 대화("slot:이름")에 남긴다.
+     */
+    fun sendSlot(slot: Int, name: String, text: String, opened: (String) -> Unit = {}) {
+        val rid = Crypto.hex(Crypto.random(12))
+        io.execute {
+            val room = db.roomNamed(name) ?: "slot:$name".also { db.ensureConversation(it, name) }
+            db.insertOutgoing(rid, room, text, System.currentTimeMillis(), slot)
+            ui.post { opened(room) }
+            changed()
+            val c = client
+            if (c == null) onReplyResult(rid, ReplyResult(app.getString(R.string.err_stopped))) else c.slotSend(rid, slot, name, text)
+        }
+    }
+
+    /** 대화방이 선톡 전용 대화면 그 슬롯. 알림에서 온 방이면 null 이고, 평소처럼 알림 답장을 쓴다. */
+    fun slotOf(room: String): Slot? =
+        if (room.startsWith("slot:")) prefs.slots.firstOrNull { it.name == room.removePrefix("slot:") } else null
+
+    override fun onSlots(slots: List<Slot>) { prefs.slots = slots; changed() }
 
     override fun onStatus(status: BridgeClient.Status, detail: String) {
         this.status = status; this.detail = detail

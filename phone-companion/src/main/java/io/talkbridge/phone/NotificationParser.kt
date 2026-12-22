@@ -15,7 +15,7 @@ data class ParsedMessage(
     val icon: Icon? = null
 )
 
-class ParsedNotification(val messages: List<ParsedMessage>, val room: String, val reply: Notification.Action?)
+class ParsedNotification(val messages: List<ParsedMessage>, val room: String, val roomName: String, val reply: Notification.Action?)
 
 /**
  * 카카오톡 알림 형식은 공개된 규격이 아니고 버전마다 바뀐다. 그래서 두 단계로 읽는다.
@@ -56,7 +56,7 @@ object NotificationParser {
             val exact = n.`when` > 0
             listOf(ParsedMessage(room, roomName, group, title ?: roomName, text, if (exact) n.`when` else sbn.postTime, exact, n.getLargeIcon()))
         }
-        return ParsedNotification(messages, room, findReply(n))
+        return ParsedNotification(messages, room, roomName, findReply(n))
     }
 
     private fun personIcon(m: NotificationCompat.MessagingStyle.Message): Icon? =

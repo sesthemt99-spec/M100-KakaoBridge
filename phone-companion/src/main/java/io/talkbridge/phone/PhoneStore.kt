@@ -3,6 +3,7 @@ package io.talkbridge.phone
 import android.content.Context
 import io.talkbridge.core.Crypto
 import io.talkbridge.core.DeviceStore
+import io.talkbridge.core.Slots
 
 class PhoneStore(context: Context) : DeviceStore {
     private val p = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
@@ -18,6 +19,10 @@ class PhoneStore(context: Context) : DeviceStore {
     var bluetooth: Boolean
         get() = p.getBoolean("bt", false)
         set(v) = p.edit().putBoolean("bt", v).apply()
+
+    var slots: Slots
+        get() = Slots.fromJson(p.getString("slots", null))
+        set(v) = p.edit().putString("slots", v.toJson()).apply()
 
     // 값 형식: "<키 hex>|<이름>"
     override fun key(deviceId: String) = devices.getString(deviceId, null)?.let { Crypto.unhex(it.substringBefore('|')) }

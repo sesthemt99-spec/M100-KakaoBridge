@@ -18,6 +18,7 @@
     <string name="close">닫기</string>
     <string name="overlay_missing">화면이 켜져 있을 때는 팝업 대신 알림으로 옵니다</string>
     <string name="reply_to">%1$s에게</string>
+    <string name="slot_to">%1$s에게 선톡</string>
     <string name="voice">음성</string>
     <string name="keyboard">키보드</string>
     <string name="keypad_hint">천지인 입력</string>

@@ -16,6 +16,7 @@ import io.talkbridge.core.ChatMessage
 import io.talkbridge.core.DeviceStore
 import io.talkbridge.core.PairingManager
 import io.talkbridge.core.ReplyResult
+import io.talkbridge.core.Slot
 import io.talkbridge.core.TcpServerTransport
 import org.junit.Assert.*
 import org.junit.Test
@@ -245,6 +246,41 @@ class WatchTest {
         assertTrue(p.vibrate(0)); assertFalse(p.vibrate(1000)); assertTrue(p.vibrate(2600))
     }
 
+    @Test fun slotButtonsOpenReplyAndConfirmBeforeSending() {
+        Hub.db.clear()
+        fun main() = Robolectric.buildActivity(MainActivity::class.java).setup().get().also { settle() }
+        Hub.onSlots(emptyList()); assertEquals("켠 방이 없으면 숨긴다", View.GONE, main().findViewById<View>(R.id.slots).visibility)
+        Hub.onSlots(listOf(Slot(1, "가족방", enabled = true), Slot(3, "김민수", enabled = true)))
+        val a = main(); val row = a.findViewById<ViewGroup>(R.id.slots)
+        assertEquals(listOf("가족방", "김민수"), texts(row))
+        row.getChildAt(1).performClick()
+        val open = shadowOf(a).nextStartedActivity
+        assertEquals(3, open.getIntExtra(ReplyActivity.SLOT, 0))
+
+        val r = Robolectric.buildActivity(ReplyActivity::class.java, open).setup().get()
+        assertEquals("김민수에게 선톡", r.findViewById<TextView>(R.id.title).text.toString())
+        r.findViewById<View>(R.id.keyboard).performClick()
+        assertEquals("천지인 키패드를 그대로 쓴다", KeypadActivity::class.java.name, shadowOf(r).nextStartedActivity.component!!.className)
+        texts(r.findViewById(R.id.presets)).let { assertTrue("잠시만요" in it) }
+        find(r.findViewById(R.id.presets), "네")!!.performClick(); settle()
+        assertTrue("확인 전에는 보내지 않는다", Hub.db.conversations().isEmpty())
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        settle(); settle()
+        val chat = shadowOf(r).nextStartedActivity
+        assertEquals("slot:김민수", chat.getStringExtra(ChatActivity.ROOM)); assertTrue(r.isFinishing)
+        val b = Hub.db.messages("slot:김민수").single(); assertEquals("네" to 3, b.text to b.slot)
+        assertEquals(3, Hub.slotOf("slot:김민수")!!.number); assertNull(Hub.slotOf("abc"))
+    }
+
+    @Test fun slotMessageJoinsTheExistingChatWithThatName() {
+        Hub.db.clear(); Hub.db.insertIncoming(msg("real", "가족방", "엄마", "어디야", 60, true), true)
+        var room = ""; Hub.sendSlot(1, "가족방", "가는 중") { room = it }; settle(); settle()
+        assertEquals("real", room); assertEquals(1, Hub.db.messages("real").last().slot); assertEquals(1, Hub.db.conversations().size)
+        Hub.db.insertIncoming(msg("other", "가족방", "a", "x", 50, true), true)
+        Hub.sendSlot(1, "가족방", "둘") { room = it }; settle(); settle()
+        assertEquals("같은 이름이 둘이면 섞지 않는다", "slot:가족방", room)
+    }
+
     @Test fun setupBackButtonIsTheSystemBack() {
         val a = Robolectric.buildActivity(SetupActivity::class.java).setup().get(); settle()
         assertEquals("뒤로가기", a.findViewById<TextView>(R.id.back).text.toString())
@@ -378,6 +414,7 @@ class WatchTest {
                 msg("b", "김민수", "김민수", "회의실 앞이에요", 900),
                 msg("d", "아주 긴 이름의 프로젝트 단체 대화방입니다", "이서연", "파일 확인 부탁드려요", 9000, true)
             ).forEach { Hub.db.insertIncoming(it, it.room == "d") }
+            Hub.onSlots(listOf(Slot(1, "가족방", enabled = true), Slot(2, "김민수", enabled = true), Slot(3, "프로젝트 단체방", enabled = true)))
             Hub.db.insertOutgoing("o1", "a", "잠시만요", now - 60_000); Hub.db.setResult("o1", null)
             Hub.db.insertOutgoing("o2", "a", "도착했어요", now - 1_000); Hub.db.setResult("o2", "답장 창 만료")
             val chat = Intent(c, ChatActivity::class.java).putExtra(ChatActivity.ROOM, "a").putExtra(ChatActivity.NAME, "가족방")

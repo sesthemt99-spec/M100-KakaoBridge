@@ -7,21 +7,31 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import io.talkbridge.core.ReplyCache
 import io.talkbridge.core.ReplyResult
 
-/** 방마다 가장 최근의 답장 액션을 기억한다. 메모리에만 두며, 앱이 재시작되면 떠 있는 알림에서 다시 채운다. */
-class ReplyRegistry(private val context: Context) {
-    private val actions = object : LinkedHashMap<String, Notification.Action>(16, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Notification.Action>) = size > 100
+/**
+ * 방마다 가장 최근의 알림 답장 세션(RemoteInput + PendingIntent)으로 답장한다.
+ * 보낸 뒤에도 세션을 유지하므로 새 알림이 없어도 이어서 보낼 수 있다.
+ */
+class ReplyRegistry(private val context: Context, now: () -> Long = SystemClock::elapsedRealtime) {
+    private val cache = ReplyCache<Notification.Action>(now)
+
+    fun remember(room: String, name: String, action: Notification.Action) = cache.put(room, name, action)
+    fun has(room: String) = cache.find(room) is ReplyCache.Lookup.Found
+
+    fun send(room: String, text: String): ReplyResult = when (val l = cache.find(room)) {
+        is ReplyCache.Lookup.Found -> fire(room, l.session, text)
+        ReplyCache.Lookup.Missing -> ReplyResult("답장 세션 없음 — 이 방에 새 메시지가 오면 가능", "noSession")
+        ReplyCache.Lookup.Expired -> ReplyResult("답장 세션 만료(24시간 지남) — 새 메시지가 오면 가능", "sessionExpired")
+        ReplyCache.Lookup.Closed -> CLOSED
     }
 
-    @Synchronized fun remember(room: String, action: Notification.Action) { actions[room] = action }
-    @Synchronized fun has(room: String) = actions.containsKey(room)
-    @Synchronized private fun get(room: String) = actions[room]
-    @Synchronized private fun forget(room: String) { actions.remove(room) }
+    /** 이름이 같은 방이 정확히 하나이고 세션이 살아 있을 때만 보낸다. 아니면 null. */
+    fun sendByName(name: String, text: String): ReplyResult? = cache.roomNamed(name)?.takeIf(::has)?.let { send(it, text) }
 
-    fun send(room: String, text: String): ReplyResult {
-        val action = get(room) ?: return ReplyResult("답장 창 만료 — 새 메시지가 오면 가능")
+    private fun fire(room: String, action: Notification.Action, text: String): ReplyResult {
         val inputs = action.remoteInputs
         val results = Bundle()
         inputs.filter { it.allowFreeFormInput }.forEach { results.putCharSequence(it.resultKey, text) }
@@ -32,10 +42,12 @@ class ReplyRegistry(private val context: Context) {
             action.actionIntent.send(context, 0, fill)
             ReplyResult.OK
         } catch (e: PendingIntent.CanceledException) {
-            forget(room)
-            ReplyResult("답장 창 만료 — 새 메시지가 오면 가능")
+            cache.close(room, action)
+            CLOSED
         } catch (e: RuntimeException) {
-            ReplyResult("발송 실패: ${e.javaClass.simpleName}")
+            ReplyResult("발송 실패: ${e.javaClass.simpleName}", "sendFailed")
         }
     }
+
+    private companion object { val CLOSED = ReplyResult("카톡이 답장 세션을 닫음 — 새 메시지가 오면 가능", "sessionClosed") }
 }

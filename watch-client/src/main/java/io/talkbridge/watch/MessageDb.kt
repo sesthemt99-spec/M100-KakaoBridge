@@ -10,7 +10,9 @@ import io.talkbridge.core.ChatMessage
 class Conversation(val room: String, val name: String, val lastText: String, val lastTs: Long, val unread: Int, val avatar: String)
 
 /** status: 0 받은 메시지, 1 보내는 중, 2 보냄, 3 실패 */
-class Bubble(val id: String, val sender: String, val text: String, val ts: Long, val status: Int, val error: String)
+class Bubble(val id: String, val sender: String, val text: String, val ts: Long, val status: Int, val error: String) {
+    val slot get() = if (status == 0) 0 else sender.removePrefix("slot:").toIntOrNull() ?: 0
+}
 
 /** 저장량에 상한을 둔 작은 DB (방 30개 × 메시지 60개). */
 class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 2) {
@@ -43,9 +45,16 @@ class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 2
         true
     }
 
-    fun insertOutgoing(rid: String, room: String, text: String, ts: Long) = tx { db ->
+    /** 이름이 정확히 같은 대화가 하나뿐이면 그 방, 아니면 null. 선톡을 기존 대화에 이어 보여 주는 데만 쓴다. */
+    fun roomNamed(name: String): String? = conversations().filter { it.name == name }.map { it.room }.singleOrNull()
+
+    fun ensureConversation(room: String, name: String) =
+        writableDatabase.execSQL("INSERT OR IGNORE INTO conv(room,name,last,ts,unread,grp) VALUES(?,?,'',0,0,0)", arrayOf(room, name))
+
+    /** [slot] 이 0이 아니면 고정 방 선톡. 보낸 사람 칸에 "slot:번호"로 적어 다시 보낼 때 같은 경로를 쓴다. */
+    fun insertOutgoing(rid: String, room: String, text: String, ts: Long, slot: Int = 0) = tx { db ->
         db.insert("msg", null, ContentValues().apply {
-            put("id", rid); put("room", room); put("sender", ""); put("body", text); put("ts", ts); put("status", 1); put("error", "")
+            put("id", rid); put("room", room); put("sender", if (slot == 0) "" else "slot:$slot"); put("body", text); put("ts", ts); put("status", 1); put("error", "")
         })
         db.execSQL("UPDATE conv SET last=?, ts=? WHERE room=?", arrayOf<Any>(text, ts, room))
         trim(db, room)

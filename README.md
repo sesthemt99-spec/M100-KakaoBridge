@@ -7,12 +7,12 @@
 
 ## 다운로드
 
-최신 버전은 [v1.3.0](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.3.0)입니다. 휴대폰과 워치에 각각 설치합니다.
+최신 버전은 [v1.4.0](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.4.0)입니다. 휴대폰과 워치에 각각 설치합니다.
 
 | 설치할 기기 | APK | 체크섬 |
 |---|---|---|
-| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.3.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.3.0/m100-kakaobridge-phone-v1.3.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.3.0/m100-kakaobridge-phone-v1.3.0.apk.sha256) |
-| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.3.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.3.0/m100-kakaobridge-watch-v1.3.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.3.0/m100-kakaobridge-watch-v1.3.0.apk.sha256) |
+| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.4.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.0/m100-kakaobridge-phone-v1.4.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.0/m100-kakaobridge-phone-v1.4.0.apk.sha256) |
+| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.4.0.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.0/m100-kakaobridge-watch-v1.4.0.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.0/m100-kakaobridge-watch-v1.4.0.apk.sha256) |
 
 > **예전 zip에 든 APK를 설치했다면** 서명이 달라 덮어쓰기가 안 됩니다. 두 기기에서 기존 앱을 삭제한 뒤 설치하고, 다시 페어링하세요. 워치의 대화 기록도 지워집니다.
 
@@ -47,6 +47,7 @@ M100-KakaoBridge/
 │     ├─ Pairing.kt           일회용 토큰              ├─ SecureChannel.kt       핸드셰이크, 암호화 프레임
 │     ├─ Protocol.kt          메시지 형식              ├─ DuplicateFilter.kt     중복 제거
 │     ├─ BridgeServer.kt      휴대폰 엔진              ├─ BridgeClient.kt        워치 엔진(재접속, 동기화)
+│     ├─ ReplyCache.kt        답장 세션 기억       ├─ Slots.kt               고정 방, 중복 발송 잠금
 │     └─ update/              릴리스 확인, 다운로드, SHA-256 검증, 워치 전달
 ├─ phone-companion/           휴대폰 앱
 │  └─ io/talkbridge/phone/
@@ -54,7 +55,8 @@ M100-KakaoBridge/
 │     ├─ ReplyRegistry.kt        RemoteInput 발송      ├─ BridgeService.kt       포그라운드 서비스, 부팅 시작
 │     ├─ Bridge.kt               연결 조립             ├─ PhoneStore.kt          설정, 기기 키
 │     ├─ SelfTest.kt             카톡 없이 시험        ├─ MainActivity.kt
-│     └─ Updates.kt              앱 업데이트, 워치 APK 중계
+│     ├─ Updates.kt              앱 업데이트, 워치 APK 중계
+│     └─ SlotService.kt          접근성 서비스 (ChatDriver.kt: 화면 조작 순서, SlotSender.kt: 경로 선택)
 └─ watch-client/              M100 앱 (AndroidX, Compose 없음)
    └─ io/talkbridge/watch/
       ├─ Hub.kt                  상태, 전송 선택       ├─ LinkService.kt         연결 유지, 5분 점검
@@ -101,7 +103,7 @@ adb -s WATCH shell wm size ; adb -s WATCH shell wm density
 
 **2. 휴대폰**
 ```bash
-adb -s PHONE install -r m100-kakaobridge-phone-v1.3.0.apk
+adb -s PHONE install -r m100-kakaobridge-phone-v1.4.0.apk
 # 화면의 버튼 1, 2를 눌러도 되고, 아래 명령으로 해도 됩니다
 adb -s PHONE shell cmd notification allow_listener io.talkbridge.phone/io.talkbridge.phone.TalkListenerService
 adb -s PHONE shell dumpsys deviceidle whitelist +io.talkbridge.phone
@@ -111,7 +113,7 @@ adb -s PHONE shell am start -n io.talkbridge.phone/.MainActivity
 
 **3. 워치**
 ```bash
-adb -s WATCH install -r m100-kakaobridge-watch-v1.3.0.apk
+adb -s WATCH install -r m100-kakaobridge-watch-v1.4.0.apk
 adb -s WATCH shell dumpsys deviceidle whitelist +io.talkbridge.watch     # Android 6 이상
 adb -s WATCH shell am start -n io.talkbridge.watch/.MainActivity
 ```
@@ -151,6 +153,55 @@ adb -s PHONE forward tcp:47100 tcp:47100 ; adb -s WATCH reverse tcp:47100 tcp:47
 adb -s PHONE shell dumpsys activity services io.talkbridge.phone
 adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 ```
+
+## 고정 방 선톡 (선택 기능)
+
+알림이 오지 않은 방에도 워치에서 먼저 말을 걸 수 있습니다. 휴대폰 앱에서 **직접 켠 방 최대 3개**에만 동작하며, 처음에는 모두 꺼져 있습니다.
+
+> **켜기 전에 읽어 주세요**
+> - 접근성 권한은 화면을 읽고 대신 누를 수 있는 **강한 권한**입니다. 톡브리지는 선톡을 보내거나 시험하는 몇 초 동안 카카오톡 화면에서만 쓰고, 화면 내용을 저장하거나 전송하지 않습니다.
+> - 자동 조작은 **카카오톡 운영정책에 따라 제한될 수 있습니다.** 카카오가 공식으로 지원하는 방법이 아니며, 사용에 따른 책임은 본인에게 있습니다. 광고나 대량 발송에 쓰지 마세요.
+> - **휴대폰이 잠겨 있으면 화면으로 보낼 수 없습니다.** 잠금을 우회하지 않습니다. 이때는 알림 답장 세션이 남아 있는 방에만 보낼 수 있습니다.
+> - 보내는 동안 휴대폰에 카카오톡이 열렸다가 홈 화면으로 돌아갑니다. 쓰던 앱이 있었다면 가려집니다.
+> - 카카오톡 업데이트로 화면이 바뀌면 동작하지 않을 수 있습니다. 그때는 보내지 않고 이유를 알려 줍니다.
+
+**설정 (휴대폰 앱 → 고정 선톡 방)**
+1. 카카오톡 채팅 목록에서 그 방을 **상단에 고정**합니다. 목록을 조금만 내려 보고 없으면 멈추기 때문입니다.
+2. 방 이름을 카카오톡에 보이는 그대로 적고, 사용을 켜고 저장합니다. 이름이 같은 방이 또 있으면 힌트에 목록에 함께 보이는 글(예: 인원수 `5`)을 적습니다.
+3. **접근성 서비스 설정** → 안내 확인 → "톡브리지 고정 방 선톡"을 켭니다.
+   Android 13 이상에서 "제한된 설정"으로 막히면: 휴대폰 설정 → 앱 → 톡브리지 → 오른쪽 위 ⋮ → **제한된 설정 허용**
+4. **전송 없이 시험**을 누릅니다. 방을 열어 제목과 입력창만 확인하고 아무것도 쓰지 않습니다. 이 시험이 통과한 방만 쓰세요.
+
+**보내기 (워치):** 대화 목록 위의 방 버튼 → 빠른 답장, 음성, 키패드 → 방과 글 확인 → 보내기
+
+**보내는 순서**
+1. 그 방의 알림 답장 세션이 있으면 그것으로 보냅니다. 화면을 건드리지 않고 잠겨 있어도 됩니다. (힌트를 적은 방은 알림만으로 구분할 수 없어 건너뜁니다)
+2. 없으면 접근성 서비스가 카카오톡을 열어 채팅 탭 → 이름이 같은 방 → 제목 확인 → 입력 → 제목 재확인 → 전송을 진행합니다.
+
+| 워치에 나오는 이유 | 할 일 |
+|---|---|
+| 휴대폰이 잠겨 있어… | 휴대폰 잠금을 풀고 다시 |
+| 답장 세션이 없고 휴대폰의 접근성 서비스도 꺼져 있습니다 | 접근성 서비스를 켜거나 새 메시지를 기다리기 |
+| 목록에서 방을 찾지 못했습니다 | 방 이름 확인, 상단 고정 |
+| 같은 이름의 방이 여러 개라… | 힌트 적기 |
+| 열린 방의 제목이 … 달라 멈췄습니다 | 이름을 카카오톡 방 제목과 똑같이 |
+| 입력창에 쓰던 글이 있어… | 카카오톡에서 그 글을 보내거나 지우기 |
+| 같은 글을 방금 보냈습니다 | 30초 뒤 다시, 또는 다른 글로 |
+| 전송 확인 안 됨 | **이미 갔을 수 있음.** 카카오톡에서 확인한 뒤 다시 보내기 |
+
+이름이 같은 방이 목록 아래쪽에 있어 화면에 함께 보이지 않으면 알아채지 못합니다. 같은 이름의 방이 있다면 꼭 힌트를 적으세요.
+
+## 연속 답장
+
+알림으로 받은 방은 마지막 알림의 답장 세션을 휴대폰 메모리에 24시간 기억하므로, 새 메시지가 없어도 이어서 답장할 수 있습니다. 새 알림이 오면 세션이 갱신됩니다. 휴대폰을 재부팅하거나 앱이 종료되면 떠 있는 알림에서만 다시 채웁니다.
+
+| 워치에 나오는 상태 | 뜻 |
+|---|---|
+| 답장 세션 없음 | 이 방의 알림을 받은 적이 없거나 앱이 다시 시작됨 |
+| 답장 세션 만료 (24시간 지남) | 마지막 알림이 오래됨 |
+| 카톡이 답장 세션을 닫음 | 카카오톡이 더는 그 답장을 받지 않음 |
+
+셋 다 그 방에 새 메시지가 오면 다시 답장할 수 있습니다.
 
 ## 큰 팝업 알림
 
@@ -219,7 +270,7 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 ## 알아 둘 한계
 
 - **알림에 나온 것만** 전달됩니다. 휴대폰에서 그 대화방을 열어 둔 때, 알림을 끈 방, 카톡 알림에서 내용 미리보기를 끈 경우에는 메시지나 본문이 오지 않습니다. 사진은 "사진을 보냈습니다" 같은 글로만 옵니다. 지난 대화도 불러올 수 없습니다.
-- **먼저 말을 걸 수는 없습니다.** 알림에 답장 버튼이 있던 방에만 답할 수 있습니다.
+- 먼저 말을 걸 수 있는 방은 직접 켠 **고정 방 3개**뿐입니다([고정 방 선톡](#고정-방-선톡-선택-기능)). 그 밖에는 알림에 답장 버튼이 있던 방에만 답할 수 있습니다.
 - "보냄"은 답장을 카톡 앱에 넘겼다는 뜻입니다. 카톡이 서버로 보냈는지는 알 수 없습니다.
 - 카톡 알림 형식은 공개 규격이 아니어서 업데이트로 바뀔 수 있습니다. 발신자나 방 이름이 이상하면 `NotificationParser.kt`만 고치면 됩니다.
 - Android 15 이상은 인증번호가 든 것으로 보이는 알림의 내용을 가릴 수 있습니다.

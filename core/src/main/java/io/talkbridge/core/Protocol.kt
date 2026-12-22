@@ -52,8 +52,8 @@ object Avatar {
 
 const val MAX_REPLY = 1000
 
-/** 답장 결과. error 가 null 이면 성공. */
-data class ReplyResult(val error: String?) {
+/** 답장 결과. error 가 null 이면 성공이고, 아니면 워치에 그대로 보일 문장. code 는 프로그램이 구분할 때 쓴다. */
+data class ReplyResult(val error: String?, val code: String = "") {
     val ok get() = error == null
     companion object { val OK = ReplyResult(null) }
 }

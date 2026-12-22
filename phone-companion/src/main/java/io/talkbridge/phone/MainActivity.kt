@@ -15,11 +15,13 @@ import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.CompoundButton
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import io.talkbridge.core.DEFAULT_PORT
 import io.talkbridge.core.PairingManager
+import io.talkbridge.core.Slot
 import io.talkbridge.core.TcpServerTransport
 import io.talkbridge.core.update.SemVer
 import io.talkbridge.core.update.UpdateStatus
@@ -43,6 +45,8 @@ class MainActivity : Activity() {
                 else -> Updates.check()
             }
         }
+        click(R.id.slot_service) { askAccessibility() }
+        buildSlots()
         toggle(R.id.sw_update, Updates.autoCheck) { on -> Updates.autoCheck = on }
         toggle(R.id.sw_enabled, Bridge.store.enabled) { on ->
             Bridge.store.enabled = on
@@ -108,6 +112,7 @@ class MainActivity : Activity() {
         Bridge.errors.forEach { (k, v) -> lines += "⚠ $k: $v" }
         findViewById<TextView>(R.id.status).text = lines.joinToString("\n")
 
+        findViewById<TextView>(R.id.slot_status).setText(if (SlotService.instance != null) R.string.slot_service_on else R.string.slot_service_off)
         showUpdate()
 
         val box = findViewById<LinearLayout>(R.id.devices)
@@ -123,6 +128,37 @@ class MainActivity : Activity() {
             })
         }
         if (box.childCount == 0) box.addView(TextView(this).apply { setText(R.string.no_devices) })
+    }
+
+    private fun askAccessibility() {
+        // 무엇을 읽고 무엇을 하는지 먼저 알리고, 동의해야 설정으로 간다
+        AlertDialog.Builder(this).setTitle(R.string.slot_consent_title).setMessage(R.string.slot_consent)
+            .setPositiveButton(R.string.slot_consent_ok) { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun buildSlots() {
+        val box = findViewById<LinearLayout>(R.id.slots)
+        for (slot in Bridge.store.slots.all) {
+            val v = layoutInflater.inflate(R.layout.row_slot, box, false)
+            // 세 줄이 같은 ID 를 쓰므로 화면 복원 때 값이 섞이지 않게 한다
+            @SuppressLint("UseSwitchCompatOrMaterialCode") val on = v.findViewById<Switch>(R.id.on).apply { isSaveEnabled = false }
+            val name = v.findViewById<EditText>(R.id.name).apply { isSaveEnabled = false; setText(slot.name) }
+            val hint = v.findViewById<EditText>(R.id.hint).apply { isSaveEnabled = false; setText(slot.hint) }
+            val result = v.findViewById<TextView>(R.id.result)
+            on.text = getString(R.string.slot_on, slot.number); on.isChecked = slot.enabled
+            fun save(): Boolean = try {
+                Bridge.saveSlot(Slot(slot.number, name.text.toString(), hint.text.toString(), on.isChecked))
+                result.setText(R.string.slot_saved); true
+            } catch (e: IllegalArgumentException) { result.text = "⚠ ${e.message}"; false }
+            v.findViewById<View>(R.id.save).setOnClickListener { save() }
+            v.findViewById<View>(R.id.test).setOnClickListener {
+                if (!save()) return@setOnClickListener
+                result.setText(R.string.slot_testing)
+                Bridge.testSlot(slot.number) { r -> result.text = r.error?.let { "⚠ $it" } ?: getString(R.string.slot_test_ok) }
+            }
+            box.addView(v)
+        }
     }
 
     private fun showUpdate() {

@@ -34,6 +34,8 @@ class BridgeClient(
         fun onMessage(msg: ChatMessage)
         fun onReplyResult(rid: String, result: ReplyResult)
         fun onUpdateMessage(msg: JSONObject) {}
+        /** 휴대폰에서 켜 둔 선톡 방 전체. 바뀔 때마다 온다. */
+        fun onSlots(slots: List<Slot>) {}
         fun onAvatar(id: String, jpeg: ByteArray) {}
     }
 
@@ -101,12 +103,18 @@ class BridgeClient(
     }
 
     /** 연결이 끊겨 있으면 [REPLY_TIMEOUT_SEC] 안에 다시 붙을 때 보낸다. 결과는 onReplyResult 로 한 번 온다. */
-    fun reply(rid: String, room: String, text: String) {
-        val o = JSONObject().put("t", "reply").put("rid", rid).put("room", room).put("x", text)
+    fun reply(rid: String, room: String, text: String) =
+        request(rid, JSONObject().put("t", "reply").put("rid", rid).put("room", room).put("x", text))
+
+    /** 고정 방 선톡. [name] 은 워치에 보인 이름이며, 휴대폰의 설정과 다르면 거절된다. */
+    fun slotSend(rid: String, slot: Int, name: String, text: String) =
+        request(rid, JSONObject().put("t", "slot_send").put("rid", rid).put("slot", slot).put("name", name).put("x", text))
+
+    private fun request(rid: String, o: JSONObject) {
         synchronized(pending) { pending[rid] = o; outbox?.offer(o) }
         if (!schedule(REPLY_TIMEOUT_SEC) {
                 if (synchronized(pending) { pending.remove(rid) } != null)
-                    listener.onReplyResult(rid, ReplyResult("응답 없음 — 카톡에서 확인하세요"))
+                    listener.onReplyResult(rid, ReplyResult("응답 없음 — 카톡에서 확인하세요", "timeout"))
             }) listener.onReplyResult(rid, ReplyResult("연결 서비스가 꺼져 있습니다"))
         if (channel == null) kick()
     }
@@ -173,6 +181,11 @@ class BridgeClient(
                 lastRx = System.nanoTime()
                 when (o.getString("t")) {
                     "epoch" -> epoch = o.getString("epoch")
+                    "slots" -> o.optJSONArray("list")?.let { a ->
+                        listener.onSlots((0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                            .map { Slot(it.optInt("n"), it.optString("name"), enabled = true) }
+                            .filter { it.number in 1..Slots.MAX && it.name.isNotEmpty() }.distinctBy { it.number })
+                    }
                     "avatar" -> try { listener.onAvatar(o.getString("id"), Crypto.unhex(o.getString("d"))) } catch (_: IllegalArgumentException) {}
                     "update_info", "update_data" -> listener.onUpdateMessage(o)
                     "msg" -> {
@@ -182,7 +195,7 @@ class BridgeClient(
                     "rr" -> {
                         val rid = o.getString("rid")
                         if (synchronized(pending) { pending.remove(rid) } != null)
-                            listener.onReplyResult(rid, if (o.getBoolean("ok")) ReplyResult.OK else ReplyResult(o.optString("err")))
+                            listener.onReplyResult(rid, if (o.getBoolean("ok")) ReplyResult.OK else ReplyResult(o.optString("err"), o.optString("code")))
                     }
                 }
             }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginTop="8dp" android:background="#FFFFFF" android:orientation="vertical" android:padding="12dp">
+    <Switch android:id="@+id/on" android:layout_width="match_parent" android:layout_height="48dp" android:textSize="16sp" />
+    <EditText android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+        android:hint="@string/slot_name" android:inputType="text|textNoSuggestions" android:maxLength="80" android:textSize="15sp" />
+    <EditText android:id="@+id/hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+        android:hint="@string/slot_hint" android:inputType="text|textNoSuggestions" android:maxLength="40" android:textSize="15sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <Button android:id="@+id/save" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/slot_save" />
+        <Button android:id="@+id/test" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.4" android:text="@string/slot_test" />
+    </LinearLayout>
+    <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" />
+</LinearLayout>
