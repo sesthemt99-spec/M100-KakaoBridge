@@ -85,7 +85,7 @@ class ChatDriver(private val ui: UiDevice) {
             checkTitle(slot, room)
             if (input.text.isNotBlank() && !input.showingHint) stop("입력창에 쓰던 글이 있어 멈췄습니다", "draftExists")
             note("제목과 빈 입력창을 확인함")
-            if (dryRun) { note("시험이라 여기서 끝냄. 아무것도 쓰지 않음"); return outcome(ReplyResult.OK) }
+            if (dryRun) { note("입력창 오른쪽 버튼: ${look()?.let(::besideInput).orEmpty().map { b -> b.walk().map(::label).firstOrNull { it.isNotEmpty() } ?: "이름없음" }}"); note("시험이라 여기서 끝냄. 아무것도 쓰지 않음"); return outcome(ReplyResult.OK) }
 
             step = Step.TYPE
             val before = look()?.let(::besideInput).orEmpty().toSet()
@@ -94,7 +94,7 @@ class ChatDriver(private val ui: UiDevice) {
                 waitFor("입력한 글을 확인하지 못했습니다", "noInput") { root -> inputIn(root)?.takeIf { it.text == text } }
                 note("글을 입력하고 확인함")
                 step = Step.SEND
-                val button = waitFor("전송 버튼을 찾지 못했습니다", "noSendButton") { sendButtonIn(it) ?: newButtonIn(it, before) }
+                val button = waitFor("전송 버튼을 찾지 못했습니다", "noSendButton") { sendButtonIn(it) ?: sendNearInput(it) ?: newButtonIn(it, before) }
                 checkTitle(slot, room)                   // 누르기 직전에 한 번 더
                 if (look()?.let(::inputIn)?.text != text) stop("입력창 내용이 바뀌어 멈췄습니다", "noInput")
                 pressed = true
@@ -336,11 +336,16 @@ class ChatDriver(private val ui: UiDevice) {
                 if (isList(root, true)) return@waitFor null
                 val head = root.walk().filter { it.bottom < h / 4 && !it.editable && !inBigList(it, h) }.toList()
                 heads = head.flatMap { listOf(it.text, it.desc) }.filter { it.isNotBlank() }.distinct()
-                val title = head.firstOrNull { n -> listOf(n.text, n.desc).any { RoomName.titleMatches(slot.name, room.label, it) } }
+                // 제목과 같은 높이, 오른쪽에 따로 있는 "3" 또는 "3명"
+                fun countNextTo(n: UiNode) = head.filter { it != n && it.left > n.left && (it.top + it.bottom) / 2 in n.top..n.bottom }
+                    .firstNotNullOfOrNull { NUMBER.matchEntire(label(it))?.groupValues?.get(1)?.toInt() }
+                val title = head.firstOrNull { n ->
+                    val count = countNextTo(n) ?: room.count
+                    listOf(n.text, n.desc).any { RoomName.titleMatches(slot.name, room.label, it, count) }
+                }
                 when {
                     title != null -> {
-                        val count = head.filter { it != title && it.left > title.left && (it.top + it.bottom) / 2 in title.top..title.bottom }
-                            .firstNotNullOfOrNull { NUMBER.matchEntire(label(it))?.groupValues?.get(1)?.toInt() } ?: RoomName.split(label(title)).second
+                        val count = countNextTo(title) ?: RoomName.split(label(title)).second
                         true.takeIf { !(room.rivals && count != null && room.count != null && count != room.count) }
                     }
                     people.size >= 2 && RoomName.hintScore(people.joinToString(","), heads) == people.size -> true
@@ -348,7 +353,7 @@ class ChatDriver(private val ui: UiDevice) {
                 }
             }
         } catch (e: Stop) {
-            if (e.result.code == "titleMismatch") note("위쪽 글 ${heads.map(RoomName::shape)}, 설정한 이름 ${RoomName.shape(slot.name)}, 이름을 포함한 글 ${heads.count { RoomName.key(it).contains(RoomName.key(RoomName.normalizeRoomTitle(slot.name))) }}개, 같은 글 ${heads.count { RoomName.titleMatches(slot.name, room.label, it) }}개" +
+            if (e.result.code == "titleMismatch") note("위쪽 글 ${heads.map(RoomName::shape)}, 설정한 이름 ${RoomName.shape(slot.name)}, 이름을 포함한 글 ${heads.count { RoomName.key(it).contains(RoomName.key(RoomName.normalizeRoomTitle(slot.name))) }}개, 같은 글 ${heads.count { RoomName.titleMatches(slot.name, room.label, it, room.count) }}개" +
                 if (people.isEmpty()) "" else ", 힌트 ${RoomName.hintScore(people.joinToString(","), heads)}/${people.size}개 보임")
             throw e
         }
@@ -369,6 +374,10 @@ class ChatDriver(private val ui: UiDevice) {
         val y = (input.top + input.bottom) / 2
         return root.walk().filter { it.clickable && !it.editable && y in it.top..it.bottom && it.left >= root.right * 7 / 10 && it.right - it.left < root.right / 3 }.toList()
     }
+
+    /** "메시지 전송하기"처럼 이름에 전송이 들어간, 입력칸 오른쪽의 버튼이 하나뿐일 때. 예약, 송금 같은 다른 기능은 뺀다. */
+    private fun sendNearInput(root: UiNode): UiNode? =
+        besideInput(root).filter { b -> b.walk().any { SEND_WORD.containsMatchIn(label(it)) } && b.walk().none { NOT_SEND.containsMatchIn(label(it)) } }.distinct().singleOrNull()
 
     /** 이름 없는 전송 버튼: 글을 쓴 뒤에 입력칸 오른쪽에 새로 생긴, 이름 없는 버튼이 하나뿐일 때만. */
     private fun newButtonIn(root: UiNode, before: Set<UiNode>): UiNode? =
@@ -421,8 +430,9 @@ class ChatDriver(private val ui: UiDevice) {
         if (root == null) return "화면: 카카오톡 아님, 앞에 있는 앱 ${ui.foreground() ?: "읽을 수 없음"}"
         val h = root.bottom.coerceAtLeast(1); val w = root.right.coerceAtLeast(1)
         val all = root.walk().take(2000).toList()
+        val tools = besideInput(root).toSet()                 // 입력칸 옆 버튼의 이름은 앱의 메뉴라 그대로 적는다
         fun show(n: UiNode) = label(n).let { l ->
-            val name = if (l.isEmpty()) "이름없음" else if (SEND.matches(l)) l else if (l in KNOWN || CHAT.matches(l) && l.length < 20) l else "글${l.length}자"
+            val name = if (l.isEmpty()) "이름없음" else if (SEND.matches(l) || clickTarget(n) in tools) l.take(20) else if (l in KNOWN || CHAT.matches(l) && l.length < 20) l else "글${l.length}자"
             "$name(${n.left * 100 / w},${n.top * 100 / h}${if (clickTarget(n) != null) " 버튼" else ""}${if (isSelected(n)) " 선택" else ""})"
         }
         val top = all.filter { it.bottom < h * 3 / 10 && !inBigList(it, h) && label(it).isNotEmpty() }.take(12)
@@ -444,6 +454,8 @@ class ChatDriver(private val ui: UiDevice) {
         private val OTHER_CHIPS = setOf("ChatGPT", "통화", "Calls")
         private val KNOWN = OTHER_TABS + ALL + UNREAD + OTHER_CHIPS + setOf("검색", "Search", "전송", "메시지 입력", "닫기", "확인", "취소")
         private val SEND = Regex("""^((메시지\s*)?(전송|보내기)(\s*버튼)?|send(\s*message)?)$""", RegexOption.IGNORE_CASE)
+        private val SEND_WORD = Regex("전송|보내기|send", RegexOption.IGNORE_CASE)
+        private val NOT_SEND = Regex("예약|송금|선물|음성|파일|사진|위치|연락처|voice|file|gift", RegexOption.IGNORE_CASE)
         val LOCKED = ReplyResult("휴대폰이 잠겨 있어 선톡을 보낼 수 없습니다", "phoneLocked")
     }
 }

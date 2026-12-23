@@ -272,15 +272,29 @@ class ChatDriverTest {
         modern(FakeKakao.Room("어벤져스", "3", title = "어벤져스 모임")).expectStop("titleMismatch", named("어벤져스"))
     }
 
+    /** 실기기(카카오톡 26.11.0)에서 확인된 방 제목 형식. */
+    @Test fun titleWithAttachedMemberCount() {
+        for (n in listOf("어벤져스", "어벤져스 3")) {
+            modern(FakeKakao.Room("어벤져스", "3", title = "어벤져스3명", headCount = "3명"), FakeKakao.Room("가족", "4")).apply { start = "chats" }.expectSent(named(n), "어벤져스")
+            modern(FakeKakao.Room("어벤져스", "3", title = "어벤져스3명", headCount = "")).expectSent(named(n), "어벤져스")
+        }
+        modern(FakeKakao.Room("어벤져스", "3", title = "어벤져스5명", headCount = "5명")).expectSent(named("어벤져스"), "어벤져스")       // 그 사이 인원이 바뀌어도
+        val b = FakeKakao.Room("가족", "7")
+        modern(FakeKakao.Room("가족", "4", title = "가족4명", headCount = "4명"), b).expectSent(named("가족 4"), "가족")
+        modern(FakeKakao.Room("가족", "4", title = "가족7명", headCount = "7명"), b).expectStop("titleMismatch", named("가족 4"))
+        modern(FakeKakao.Room("가족", "4", title = "가족43명", headCount = "3명")).expectStop("titleMismatch", named("가족"))
+    }
+
     @Test fun titleMismatchReportShowsOnlyCharacterKinds() {
         val o = ChatDriver(modern(FakeKakao.Room("어벤져스", "3", title = "\u2068비밀모임\u2069"))).send(named("어벤져스"), "x")
         assertEquals("titleMismatch", o.result.code); assertTrue(o.report, "[2068]한4[2069]" in o.report && "설정한 이름 한4" in o.report); assertFalse("비밀" in o.report)
     }
 
     @Test fun sendButtonVariants() {
-        for (l in listOf("전송", "보내기", "메시지 전송", "전송 버튼", "Send")) modern(family).apply { sendLabel = l }.expectSent(slot, "가족방")
+        for (l in listOf("전송", "보내기", "메시지 전송", "전송 버튼", "Send", "메시지 전송하기")) modern(family).apply { sendLabel = l }.expectSent(slot, "가족방")
         modern(family).apply { sendLabel = "" }.expectSent(slot, "가족방")                       // 이름이 없어도 새로 생긴 버튼이 하나면
-        modern(family).apply { sendLabel = "이모티콘" }.expectStop("noSendButton")
+        for (l in listOf("이모티콘", "예약 전송", "송금 보내기")) modern(family).apply { sendLabel = l }.expectStop("noSendButton")
+        assertTrue("다음에 고칠 수 있게 버튼 이름을 남긴다", "이모티콘" in ChatDriver(modern(family).apply { sendLabel = "이모티콘" }).send(slot, "출발했어").report)
         modern(family).apply { sendLabel = ""; mic = true }.expectStop("noSendButton")            // 새 후보가 둘이면 고르지 않는다
     }
 
