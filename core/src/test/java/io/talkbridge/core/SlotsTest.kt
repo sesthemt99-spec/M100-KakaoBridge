@@ -56,6 +56,17 @@ class RoomNameMatchTest {
         for (t in listOf("어벤져스", "어벤져스 3", "어벤져스 (4)", "어벤져스, 3명 참여 중", " 어벤져스 ")) assertTrue(t, RoomName.titleMatches("어벤져스 3", "어벤져스", t))
         for (t in listOf("어벤져스 모임", "가족", "3", "", "어벤져스2")) assertFalse(t, RoomName.titleMatches("어벤져스 3", "어벤져스", t))
     }
+    /** 실기기 진단: 제목 자리의 글이 이름보다 두 글자 길었다. */
+    @Test fun hiddenCharactersAroundTheTitleAreIgnored() {
+        for (t in listOf("\u2068어벤져스\u2069", "\u202A어벤져스\u202C", "어벤져스 \uFFFC", "\uFFFC\uFFFC어벤져스", "어벤져스\u3164\u3164", "어벤져스 \uE001", "\u200E어벤져스\u200E", "어벤져스 ·", "\u2068어벤져스\u2069 3", "어벤져스 3\uFFFC")) {
+            assertEquals("${t.length}", true, RoomName.titleMatches("어벤져스", "어벤져스", t)); assertTrue(RoomName.titleMatches("어벤져스 3", "어벤져스", t))
+        }
+        for (t in listOf("어벤져스모임", "어벤져스 팀", "새어벤져스", "어벤져스😀", "어벤져스22", "어벤져스 A")) assertFalse(t, RoomName.titleMatches("어벤져스", "어벤져스", t))
+        assertEquals("이모지는 깨지 않는다", "👨\u200D👩\u200D👧 가족", RoomName.normalize("👨\u200D👩\u200D👧  가족"))
+    }
+    @Test fun shapeHidesTheText() {
+        assertEquals("[2068]한4[2069]", RoomName.shape("\u2068어벤져스\u2069")); assertEquals("한2_숫1", RoomName.shape("가족 4")); assertEquals("글2[1F600][FFFC]", RoomName.shape("ab😀\uFFFC")); assertEquals("", RoomName.shape(""))
+    }
     @Test fun hintsAreCountedPerToken() {
         val row = listOf("5", "현인형: 내일 봐", "오전 6:11")
         assertEquals(1, RoomName.hintScore("현인형,빛나누나", row)); assertEquals(2, RoomName.hintScore("현인형, 5", row)); assertEquals(0, RoomName.hintScore("내일", row)); assertEquals(0, RoomName.hintScore("", row))

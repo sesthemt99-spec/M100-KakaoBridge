@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.talkbridge.core.ChatMessage
+import io.talkbridge.core.RoomName
 
 class Conversation(val room: String, val name: String, val lastText: String, val lastTs: Long, val unread: Int, val avatar: String)
 
@@ -45,8 +46,20 @@ class MessageDb(context: Context) : SQLiteOpenHelper(context, "talk.db", null, 2
         true
     }
 
-    /** 이름이 정확히 같은 대화가 하나뿐이면 그 방, 아니면 null. 선톡을 기존 대화에 이어 보여 주는 데만 쓴다. */
-    fun roomNamed(name: String): String? = conversations().filter { it.name == name }.map { it.room }.singleOrNull()
+    class Sent(val room: String, val name: String, val text: String, val slot: Int)
+
+    /** 보낸 메시지와 그 대화의 이름. */
+    fun sent(rid: String): Sent? =
+        readableDatabase.rawQuery("SELECT m.room, c.name, m.body, m.status, m.sender FROM msg m JOIN conv c ON c.room=m.room WHERE m.id=? AND m.status<>0", arrayOf(rid))
+            .map { Sent(it.getString(0), it.getString(1), it.getString(2), Bubble("", it.getString(4), "", 0, it.getInt(3), "").slot) }.firstOrNull()
+
+    /** 같은 말풍선을 선톡 경로로 다시 보낸다. 휴대폰은 rid 별로 결과를 기억하므로 새 rid 를 쓴다. */
+    fun retryAsSlot(rid: String, newRid: String, slot: Int) =
+        writableDatabase.execSQL("UPDATE msg SET id=?, sender=?, status=1, error='' WHERE id=?", arrayOf<Any>(newRid, "slot:$slot", rid))
+
+    /** 이름(인원수 제외)이 같은 대화가 하나뿐이면 그 방, 아니면 null. 선톡을 기존 대화에 이어 보여 주는 데만 쓴다. */
+    fun roomNamed(name: String): String? = conversations()
+        .filter { RoomName.key(RoomName.normalizeRoomTitle(it.name)) == RoomName.key(RoomName.normalizeRoomTitle(name)) }.map { it.room }.singleOrNull()
 
     fun ensureConversation(room: String, name: String) =
         writableDatabase.execSQL("INSERT OR IGNORE INTO conv(room,name,last,ts,unread,grp) VALUES(?,?,'',0,0,0)", arrayOf(room, name))

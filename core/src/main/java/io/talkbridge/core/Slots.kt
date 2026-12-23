@@ -7,11 +7,18 @@ import java.text.Normalizer
 
 object RoomName {
     /** 보이는 글자가 같으면 같은 이름. 앞뒤와 연속된 공백, 자모 분리형(NFD) 차이만 무시한다. */
-    fun normalize(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC).replace(Regex("""[\s\u00A0]+"""), " ").trim()
+    /**
+     * 화면에 보이지 않는 글자: 글 방향 제어(U+2066~2069 등), 폭 없는 공백, 글 속 아이콘 자리(U+FFFC), 아이콘 글꼴, 한글 채움 문자.
+     * 앱이 제목 앞뒤에 넣는 경우가 있어 뺀다. 이모지를 잇는 글자(U+200D)는 남긴다.
+     */
+    private val HIDDEN = Regex("[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\u3164\uE000-\uF8FF\uFEFF\uFFA0\uFFF9-\uFFFC]")
+    private val SPACES = Regex("""[\s\p{Z}]+""")
+    fun normalize(s: String) = Normalizer.normalize(s.replace(HIDDEN, ""), Normalizer.Form.NFC).replace(SPACES, " ").trim()
     fun same(a: String, b: String) = normalize(a).let { it.isNotEmpty() && it == normalize(b) }
 
     private val COUNT = Regex("""^(.+?)(?:\s+(\d{1,4})|\s*[(\[](\d{1,4})[)\]])\s*명?$""")
-    private val INVISIBLE = Regex("""[\s\u200B-\u200F\u2060\uFEFF]+""")
+    private val INVISIBLE = Regex("""[\s\p{Z}\p{Cf}\x{FE00}-\x{FE0F}]+""")
+    private val DECORATION = Regex("""[\p{P}\p{C}\p{Z}|]*""")
     /** 비교용: 띄어쓰기와 보이지 않는 글자를 모두 뺀다. */
     fun key(s: String) = normalize(s).replace(INVISIBLE, "")
 
@@ -49,8 +56,35 @@ object RoomName {
     /** 열린 방의 제목 글 하나가 그 방의 것인지. 인원수는 보지 않는다. [row] 는 목록에서 고른 줄의 이름. */
     fun titleMatches(wanted: String, row: String, title: String): Boolean {
         val t = title.replace(Regex(""",\s*(참여자\s*)?\d{1,4}\s*명.*$"""), "")          // 화면 낭독용 "어벤져스, 3명 참여 중"
-        val k = setOf(key(t), key(normalizeRoomTitle(t))) - ""
-        return k.any { it == key(wanted) || it == key(normalizeRoomTitle(wanted)) || it == key(row) }
+        val names = setOf(key(wanted), key(normalizeRoomTitle(wanted)), key(row)) - ""
+        return listOf(key(t), key(normalizeRoomTitle(t))).any { k ->
+            // 이름 앞뒤에 구분점 같은 기호만 붙은 것은 같은 제목이다. 글자, 숫자, 이모지가 더 있으면 다른 방이다.
+            names.any { n -> k == n || k.contains(n) && DECORATION.matches(k.replaceFirst(n, "")) }
+        }
+    }
+
+    /** 진단용: 글의 내용은 숨기고 글자 종류만 보여 준다. 보이지 않는 글자는 코드로 적는다. "\u2068가족 4" → "[2068]한2_숫1" */
+    fun shape(s: String): String {
+        val kinds = ArrayList<String>()
+        var i = 0
+        while (i < s.length) {
+            val c = s.codePointAt(i); i += Character.charCount(c)
+            kinds += when {
+                c in 0xAC00..0xD7A3 || c in 0x3131..0x318E && c != 0x3164 -> "한"
+                Character.isDigit(c) -> "숫"
+                Character.isLetter(c) && c != 0x3164 && c != 0x115F && c != 0x1160 && c != 0xFFA0 -> "글"
+                c == 0x20 -> "_"
+                else -> "[%X]".format(c)
+            }
+        }
+        val out = StringBuilder(); var j = 0
+        while (j < kinds.size) {
+            var n = 1
+            while (j + n < kinds.size && kinds[j + n] == kinds[j]) n++
+            out.append(kinds[j]); if (n > 1 || kinds[j] in setOf("한", "숫", "글")) out.append(n)
+            j += n
+        }
+        return out.toString()
     }
 
     /**

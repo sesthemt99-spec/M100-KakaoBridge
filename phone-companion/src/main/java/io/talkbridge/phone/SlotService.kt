@@ -67,7 +67,8 @@ class SlotService : AccessibilityService() {
         override val editable = n.isEditable
         override val scrollable = n.isScrollable
         override val selected = n.isSelected || n.isChecked
-        override val showingHint = Build.VERSION.SDK_INT >= 26 && n.isShowingHintText
+        override val showingHint = Build.VERSION.SDK_INT >= 26 &&
+            (n.isShowingHintText || !n.hintText.isNullOrEmpty() && n.hintText.toString() == text)
         override val left get() = box.left
         override val top get() = box.top
         override val right get() = box.right
