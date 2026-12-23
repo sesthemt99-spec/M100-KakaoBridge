@@ -10,33 +10,47 @@ object RoomName {
     fun normalize(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC).replace(Regex("""[\s\u00A0]+"""), " ").trim()
     fun same(a: String, b: String) = normalize(a).let { it.isNotEmpty() && it == normalize(b) }
 
-    enum class Match { NONE, LOOSE, EXACT }
-
     private val COUNT = Regex("""^(.+?)(?:\s+(\d{1,4})|\s*[(\[](\d{1,4})[)\]])\s*명?$""")
     private val INVISIBLE = Regex("""[\s\u200B-\u200F\u2060\uFEFF]+""")
-    private fun key(s: String) = normalize(s).replace(INVISIBLE, "")
+    /** 비교용: 띄어쓰기와 보이지 않는 글자를 모두 뺀다. */
+    fun key(s: String) = normalize(s).replace(INVISIBLE, "")
 
-    /** "어벤져스 3", "어벤져스 (3)", "어벤져스 3명" → 이름과 인원수. 붙여 쓴 "가족방2"는 이름의 일부로 본다. */
+    /** "어벤져스 3", "어벤져스 (3)", "어벤져스 3명" → 이름과 인원수. 붙여 쓴 "가족방2"와 숫자뿐인 "1004"는 이름으로 본다. */
     fun split(s: String): Pair<String, Int?> {
         val n = normalize(s)
         val (base, a, b) = COUNT.matchEntire(n)?.destructured ?: return n to null
         return base to (a + b).toInt()
     }
 
-    /**
-     * 설정한 이름 [wanted] 와 화면의 이름 [shown] 을 비교한다.
-     * LOOSE 는 띄어쓰기만 다르거나, 화면 쪽에 인원수가 붙은 경우뿐이다. "가족"으로 "가족 모임"을 고르지 않는다.
-     * [wanted] 에 인원수를 적었는데 화면이 따로 보여 주면, 같은 숫자가 [around] 에 있어야 한다.
-     */
-    fun match(wanted: String, shown: String, around: List<String> = emptyList()): Match {
-        if (key(wanted).isEmpty() || key(shown).isEmpty()) return Match.NONE
-        if (same(wanted, shown)) return Match.EXACT
-        val (wb, wc) = split(wanted); val (sb, sc) = split(shown)
-        val loose = key(wanted) == key(shown) ||
-            sc != null && key(sb) == key(wanted) ||
-            wc != null && sc == wc && key(sb) == key(wb) ||
-            wc != null && key(shown) == key(wb) && around.any { normalize(it).trim('(', ')', '[', ']', '명', ' ').toIntOrNull() == wc }
-        return if (loose) Match.LOOSE else Match.NONE
+    /** 비교와 검증에 쓰는 방 제목: 공백을 정리하고 끝의 인원수를 뺀다. "어벤져스 3" → "어벤져스" */
+    fun normalizeRoomTitle(title: String): String = split(title).first
+
+    /** 목록의 한 줄이 설정한 이름과 얼마나 맞는지. 뒤로 갈수록 확실하다. */
+    enum class Grade {
+        NONE,
+        /** 인원수나 띄어쓰기를 정리하면 같다. */
+        NORMALIZED,
+        /** 인원수 없이 적은 이름이 그대로 보인다. */
+        NAME,
+        /** 적은 인원수까지 같다. */
+        FULL
+    }
+
+    /** [count] 는 이름 옆에 따로 표시된 인원수. 있으면 [label] 끝의 숫자는 이름의 일부다("1학년 3" + 25명). */
+    fun grade(wanted: String, label: String, count: Int?): Grade {
+        if (key(wanted).isEmpty() || key(label).isEmpty()) return Grade.NONE
+        val (wb, wc) = split(wanted)
+        if (wc != null && (same(label, wanted) || count == wc && same(label, wb))) return Grade.FULL
+        if (wc == null && same(label, wanted)) return Grade.NAME
+        val base = key(if (count != null) label else normalizeRoomTitle(label))
+        return if (base == key(wanted) || base == key(wb) || key(label) == key(wanted)) Grade.NORMALIZED else Grade.NONE
+    }
+
+    /** 열린 방의 제목 글 하나가 그 방의 것인지. 인원수는 보지 않는다. [row] 는 목록에서 고른 줄의 이름. */
+    fun titleMatches(wanted: String, row: String, title: String): Boolean {
+        val t = title.replace(Regex(""",\s*(참여자\s*)?\d{1,4}\s*명.*$"""), "")          // 화면 낭독용 "어벤져스, 3명 참여 중"
+        val k = setOf(key(t), key(normalizeRoomTitle(t))) - ""
+        return k.any { it == key(wanted) || it == key(normalizeRoomTitle(wanted)) || it == key(row) }
     }
 
     /**

@@ -39,17 +39,22 @@ class SlotsTest {
 }
 
 class RoomNameMatchTest {
-    private fun m(w: String, s: String, vararg around: String) = RoomName.match(w, s, around.toList())
-    private val exact = RoomName.Match.EXACT; private val loose = RoomName.Match.LOOSE; private val none = RoomName.Match.NONE
+    private val none = RoomName.Grade.NONE; private val norm = RoomName.Grade.NORMALIZED; private val name = RoomName.Grade.NAME; private val full = RoomName.Grade.FULL
 
-    @Test fun memberCountIsSeparatedOnlyWithASpaceOrParenthesis() {
-        assertEquals("어벤져스" to 3, RoomName.split("어벤져스 3")); assertEquals("가족" to 4, RoomName.split("가족(4)")); assertEquals("가족" to 4, RoomName.split(" 가족  4명 "))
-        assertEquals("가족방2" to null, RoomName.split("가족방2")); assertEquals("3" to null, RoomName.split("3"))
+    @Test fun normalizeRoomTitleRemovesOnlyTheMemberCount() {
+        for ((a, b) in listOf("어벤져스 3" to "어벤져스", "가족 4" to "가족", "  가족   4 " to "가족", "어벤져스 (3)" to "어벤져스", "어벤져스(3)" to "어벤져스", "가족 4명" to "가족", "1004 5" to "1004",
+            "가족" to "가족", "가족방2" to "가족방2", "1004" to "1004", "3" to "3", "(3)" to "(3)", "" to "", "3 반 모임" to "3 반 모임")) assertEquals(a, b, RoomName.normalizeRoomTitle(a))
     }
-    @Test fun looseMatchCoversCountAndSpacesOnly() {
-        assertEquals(exact, m("가족 4", "가족  4")); assertEquals(loose, m("어벤져스", "어벤져스 3")); assertEquals(loose, m("우리 가족", "우리가족 4")); assertEquals(loose, m("어벤져스 3", "어벤져스(3)"))
-        for ((w, s) in listOf("가족" to "가족 모임", "가족" to "가족방 4", "가족" to "가족4", "어벤져스 3" to "어벤져스 4", "어벤져스 3" to "어벤져스", "" to "3")) assertEquals("$w/$s", none, m(w, s))
-        assertEquals("따로 보이는 인원수", loose, m("어벤져스 3", "어벤져스", "3")); assertEquals(none, m("어벤져스 3", "어벤져스", "4"))
+    @Test fun gradesHowWellARowMatches() {
+        assertEquals("실제 화면: 이름 옆에 따로 보이는 인원수", full, RoomName.grade("어벤져스 3", "어벤져스", 3)); assertEquals(name, RoomName.grade("어벤져스", "어벤져스", 3))
+        assertEquals(full, RoomName.grade("가족 4", "가족 4", null)); assertEquals(norm, RoomName.grade("가족", "가족 4", null)); assertEquals(norm, RoomName.grade("우리 가족", "우리가족", 4))
+        assertEquals("인원이 바뀐 방", norm, RoomName.grade("어벤져스 3", "어벤져스", 5)); assertEquals("인원수를 읽지 못한 방", norm, RoomName.grade("어벤져스 3", "어벤져스", null))
+        assertEquals("인원수가 따로 있으면 끝의 숫자는 이름", none, RoomName.grade("1학년 3", "1학년 4", 25)); assertEquals(full, RoomName.grade("1학년 3", "1학년 3", 25))
+        for ((w, l) in listOf("가족" to "가족 모임", "가족" to "가족4", "가족" to "우리 가족", "3" to "4", "" to "3")) assertEquals("$w/$l", none, RoomName.grade(w, l, null))
+    }
+    @Test fun headerIgnoresTheCount() {
+        for (t in listOf("어벤져스", "어벤져스 3", "어벤져스 (4)", "어벤져스, 3명 참여 중", " 어벤져스 ")) assertTrue(t, RoomName.titleMatches("어벤져스 3", "어벤져스", t))
+        for (t in listOf("어벤져스 모임", "가족", "3", "", "어벤져스2")) assertFalse(t, RoomName.titleMatches("어벤져스 3", "어벤져스", t))
     }
     @Test fun hintsAreCountedPerToken() {
         val row = listOf("5", "현인형: 내일 봐", "오전 6:11")

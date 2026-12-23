@@ -13,7 +13,7 @@ import org.junit.Test
  */
 private class FakeKakao(val rooms: List<Room>, val look: Look = Look.LABELED) : UiDevice {
     enum class Look { LABELED, MODERN }
-    class Room(val name: String, val members: String = "", val last: String = "안녕", val title: String = name, var draft: String = "", val time: String = "오전 6:11")
+    class Room(val name: String, val members: String = "", var last: String = "안녕", val title: String = name, var draft: String = "", var time: String = "오전 6:11", var badge: String = "", val headCount: String = members)
     class N(override val text: String = "", override val desc: String = "", override val top: Int = 0, override val bottom: Int = 0,
             override val clickable: Boolean = false, override val editable: Boolean = false, override val scrollable: Boolean = false, override val selected: Boolean = false,
             override val showingHint: Boolean = false, override val left: Int = 0, override val right: Int = 1000, val kids: List<N> = emptyList(),
@@ -37,6 +37,9 @@ private class FakeKakao(val rooms: List<Room>, val look: Look = Look.LABELED) : 
     var front: String? = "com.kakao.talk"
     var onType: (FakeKakao) -> Unit = {}
     var opensWrong: Room? = null
+    /** 목록을 읽을 때마다 불린다. 배지, 광고, 새 메시지로 목록이 바뀌는 상황을 만든다. */
+    var reads = 0; var onListRead: (FakeKakao) -> Unit = {}
+    var ad = false
 
     override fun locked() = isLocked
     override fun wake() { wakes++ }
@@ -62,15 +65,16 @@ private class FakeKakao(val rooms: List<Room>, val look: Look = Look.LABELED) : 
         if (front != "com.kakao.talk") return null
         return when (screen) {
             "friends" -> page("친구", N(scrollable = true, top = 300, bottom = 1840, kids = rooms.map { N(it.name, top = 300, bottom = 340, clickable = true, onClick = { screen = "profile" }) }))
-            "chats" -> page("채팅", N(scrollable = true, top = 300, bottom = 1840,
+            "chats" -> { reads++; onListRead(this); page("채팅", N(scrollable = true, top = 300, bottom = 1840,
                 onScroll = { d -> if (page + d >= 0 && (page + d) * pageSize < rooms.size) { page += d; true } else false },
                 kids = (if (filter == "전체") rooms else emptyList()).drop(page * pageSize).take(pageSize).mapIndexed { i, r ->
                     val y = 300 + i * 200
                     N(top = y, bottom = y + 200, clickable = true, onClick = { open = opensWrong ?: r; opened += "${open!!.name}|${open!!.members}"; screen = "room" }, kids = listOf(
-                        N(r.name, top = y + 20, bottom = y + 70), N(r.members, top = y + 20, bottom = y + 70), N(r.time, top = y + 25, bottom = y + 60), N(r.last, top = y + 90, bottom = y + 140)))
-                }), if (chips) listOf("전체", "안읽음", "ChatGPT", "통화").mapIndexed { i, c -> N(c, top = 160, bottom = 220, left = i * 200, right = i * 200 + 180, clickable = true, selected = c == filter, onClick = { filter = c }) } else emptyList())
+                        N(r.name, top = y + 20, bottom = y + 70, left = 200), N(r.members, top = y + 22, bottom = y + 68, left = 400), N(desc = "상단 고정", top = y + 22, bottom = y + 68, left = 450), N(r.time, top = y + 25, bottom = y + 60, left = 800),
+                        N(r.last, top = y + 90, bottom = y + 140, left = 200), N(r.badge, top = y + 90, bottom = y + 140, left = 900)))
+                } + if (ad) listOf(N(top = 300, bottom = 300, kids = listOf(N("광고", top = 300, bottom = 300)))) else emptyList()), if (chips) listOf("전체", "안읽음", "ChatGPT", "통화").mapIndexed { i, c -> N(c, top = 160, bottom = 220, left = i * 200, right = i * 200 + 180, clickable = true, selected = c == filter, onClick = { filter = c }) } else emptyList()) }
             "room" -> { val r = open!!; N(bottom = 2000, kids = listOf(
-                N(kids = listOf(N(r.title, top = 60, bottom = 120), N(r.members, top = 60, bottom = 120))),
+                N(kids = listOf(N("12", top = 60, bottom = 120, left = 50), N(r.title, top = 60, bottom = 120, left = 200), N(r.headCount, top = 60, bottom = 120, left = 500))),
                 N(scrollable = true, top = 180, bottom = 1700, kids = listOf(N("다른 사람", top = 200, bottom = 240), N("전송", top = 900, bottom = 950, clickable = true, onClick = { fail("본문의 글을 눌렀다") })))) +
                 (0 until inputs).map { N(r.draft.ifEmpty { "메시지 입력" }, top = 1750, bottom = 1850, left = it, editable = true, showingHint = r.draft.isEmpty(), onText = { t -> r.draft = t; onType(this) }) } +
                 if (hasSend && r.draft.isNotEmpty()) listOf(N(top = 1750, bottom = 1850, clickable = true, onClick = { if (sendWorks) { sent += r.name to r.draft; r.draft = "" } }, kids = listOf(N(desc = "전송", top = 1760, bottom = 1840)))) else emptyList())
@@ -150,7 +154,7 @@ class ChatDriverTest {
     @Test fun scrollsALittleButNotForever() {
         val many = (1..60).map { FakeKakao.Room("방$it") }
         val k = kakao(*(many.take(12) + family + many.drop(12)).toTypedArray()); assertTrue(ChatDriver(k).send(slot, "출발했어").result.ok)
-        val far = kakao(*(many + family).toTypedArray()); far.expectStop("roomNotFound"); assertTrue("${far.time}ms", far.time < 40_000)
+        val far = kakao(*(many + family).toTypedArray()); far.expectStop("roomNotFound"); assertTrue("${far.time}ms", far.time < 45_000)
     }
 
     @Test fun dryRunWritesNothing() {
@@ -210,7 +214,7 @@ class ChatDriverTest {
         val k = modern(FakeKakao.Room("비밀모임", last = "계좌번호 1234")).apply { start = "chats" }
         val o = ChatDriver(k).send(slot, "출발했어"); assertEquals("roomNotFound", o.result.code)
         for (w in listOf("비밀모임", "계좌", "1234", "출발했어")) assertFalse(o.report, w in o.report)
-        assertTrue(o.report, "안읽음" in o.report && "후보: 정확 0" in o.report)
+        assertTrue(o.report, "안읽음" in o.report && "후보 0개" in o.report)
     }
 
     @Test fun memberCountSuffixIsAccepted() {
@@ -223,8 +227,66 @@ class ChatDriverTest {
 
     @Test fun otherNamesAreStillRefused() {
         for (n in listOf("가족 모임", "가족4", "우리 가족", "가족 4 모임", "가족방")) modern(FakeKakao.Room(n)).expectStop("roomNotFound", named("가족"))
-        modern(FakeKakao.Room("어벤져스 4")).expectStop("roomNotFound", named("어벤져스 3"))
-        modern(FakeKakao.Room("가족 4", title = "가족 5")).expectStop("titleMismatch", named("가족"))
+        modern(FakeKakao.Room("1학년 4", "25")).expectStop("roomNotFound", named("1학년 3"))
+        modern(FakeKakao.Room("가족", "4", title = "회사")).expectStop("titleMismatch", named("가족 4"))
+    }
+
+    /** 사용자가 보내 준 실제 화면: 이름과 인원수가 따로 있고, 슬롯에는 "어벤져스 3"으로 적혀 있다. */
+    private fun real(vararg extra: FakeKakao.Room) = modern(FakeKakao.Room("어벤져스", "3", "톡연동되는게 신기하네", time = "오전 7:41", headCount = ""), FakeKakao.Room("가족", "4", "내꺼 신발 가져다 줄까?"),
+        FakeKakao.Room("전영화, 김수현", "14"), FakeKakao.Room("짐 레이너 형", last = "오///"), FakeKakao.Room("빛나누나", last = "ㅇㅋ"), *extra).apply { start = "chats"; ad = true }
+
+    @Test fun realLayoutWithEitherSpelling() {
+        for (n in listOf("어벤져스 3", "어벤져스", "어벤져스(3)")) {
+            val k = real(); val o = k.expectSent(named(n, "현인형,빛나누나"), "어벤져스"); assertFalse("목록을 내리지 않는다", "내림" in o.report)
+        }
+        for (n in listOf("가족 4", "가족")) real().expectSent(named(n), "가족")
+        real().expectSent(named("빛나누나"), "빛나누나")
+    }
+
+    @Test fun changedMemberCountStillWorksWhenUnique() {
+        real().expectSent(named("어벤져스 5"), "어벤져스")                                       // 나간 사람이 있어도
+        modern(FakeKakao.Room("가족", "4", headCount = "5")).expectSent(named("가족 4"), "가족")      // 방 안의 숫자가 달라도
+        modern(FakeKakao.Room("가족 4", title = "가족 5")).expectSent(named("가족"), "가족 4")
+    }
+
+    @Test fun countDecidesBetweenRoomsWithTheSameName() {
+        val a = FakeKakao.Room("가족", "4"); val b = FakeKakao.Room("가족", "7"); val friend = FakeKakao.Room("가족")
+        assertEquals("가족|7", modern(a, b, friend).also { it.expectSent(named("가족 7"), "가족") }.opened.single())
+        modern(a, b).expectStop("ambiguous", named("가족")); modern(a, friend).expectStop("ambiguous", named("가족")); modern(a, b).expectStop("ambiguous", named("가족 9"))
+        modern(friend, FakeKakao.Room("회사", "9")).expectStop("roomNotFound", named("가족 4"))         // 단톡을 적었는데 1:1 방만 있으면
+        // 겹치는 이름에서 고른 방은 방 안의 인원수도 맞아야 한다
+        modern(FakeKakao.Room("가족", "4", headCount = "7"), b).expectStop("titleMismatch", named("가족 4"))
+    }
+
+    @Test fun membersInTheHeaderCanStandInForTheTitle() {
+        val r = { FakeKakao.Room("어벤져스", "3", title = "현인형, 빛나누나, 나") }
+        modern(r()).expectSent(named("어벤져스", "현인형,빛나누나"), "어벤져스")
+        modern(r()).expectStop("titleMismatch", named("어벤져스", "현인형,없는사람")); modern(r()).expectStop("titleMismatch", named("어벤져스", "현인형")); modern(r()).expectStop("titleMismatch", named("어벤져스"))
+    }
+
+    // ── 목록이 바뀔 때 ──
+    @Test fun badgesTimesAndAdsDoNotDisturbTheSearch() {
+        val far = (1..12).map { FakeKakao.Room("방$it") }.toTypedArray()
+        val k = modern(FakeKakao.Room("어벤져스", "4"), *far).apply { onListRead = { f -> f.ad = f.reads % 2 == 0; f.rooms[0].badge = "${f.reads}"; f.rooms[0].time = "오전 7:${10 + f.reads}" } }
+        val o = k.expectSent(named("어벤져스 3"), "어벤져스"); assertFalse(o.report, "다시 찾음" in o.report)
+    }
+
+    @Test fun newMessageWhileScanningIsRetried() {
+        val far = (1..12).map { FakeKakao.Room("방$it") }.toTypedArray(); val a = FakeKakao.Room("어벤져스", "4")
+        val k = modern(a, *far).apply { onListRead = { f -> if (f.page == 1) a.last = "새 메시지" } }
+        k.expectSent(named("어벤져스 3"), "어벤져스")                                     // 마지막 메시지가 바뀌어도 같은 줄로 본다
+        // 찾는 중에 한 번 사라졌다가 돌아오면 다시 찾는다
+        val list = ArrayList(listOf(a) + far); var hidden = false
+        val m = FakeKakao(list, FakeKakao.Look.MODERN).apply { onListRead = { f ->
+            if (!hidden && f.page > 0) { hidden = true; list.remove(a) } else if (hidden && f.time > 9_000 && a !in list) list.add(0, a) } }
+        val o = m.expectSent(named("어벤져스 3"), "어벤져스"); assertTrue(o.report, "다시 찾음 (1/2)" in o.report)
+    }
+
+    @Test fun listThatNeverSettlesIsNotEntered() {
+        val a = FakeKakao.Room("어벤져스", "3"); val list = arrayListOf(a, FakeKakao.Room("회사"))
+        val k = FakeKakao(list, FakeKakao.Look.MODERN).apply { onListRead = { f -> if (f.reads % 2 == 0) list.remove(a) else if (a !in list) list.add(a) } }
+        val o = ChatDriver(k).send(named("어벤져스 3"), "출발했어")
+        assertEquals("listChanged", o.result.code); assertTrue(k.opened.isEmpty()); assertTrue(o.report, "다시 찾음 (2/2)" in o.report); assertTrue("${k.time}", k.time < 45_000)
     }
 
     @Test fun severalLooseCandidatesAreBlocked() {

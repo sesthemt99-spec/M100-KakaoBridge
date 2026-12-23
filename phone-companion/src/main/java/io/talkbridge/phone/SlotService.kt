@@ -34,7 +34,7 @@ class SlotService : AccessibilityService() {
         override fun locked() = guard.isKeyguardLocked
         override fun wake() {
             @Suppress("DEPRECATION")
-            lock = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "talkbridge:slot").apply { acquire(45_000) }
+            lock = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "talkbridge:slot").apply { acquire(50_000) }
         }
         override fun release() { lock?.let { if (it.isHeld) it.release() }; lock = null }
         override fun open(): Boolean {
