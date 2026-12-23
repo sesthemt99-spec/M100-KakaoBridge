@@ -38,6 +38,26 @@ class SlotsTest {
     }
 }
 
+class RoomNameMatchTest {
+    private fun m(w: String, s: String, vararg around: String) = RoomName.match(w, s, around.toList())
+    private val exact = RoomName.Match.EXACT; private val loose = RoomName.Match.LOOSE; private val none = RoomName.Match.NONE
+
+    @Test fun memberCountIsSeparatedOnlyWithASpaceOrParenthesis() {
+        assertEquals("어벤져스" to 3, RoomName.split("어벤져스 3")); assertEquals("가족" to 4, RoomName.split("가족(4)")); assertEquals("가족" to 4, RoomName.split(" 가족  4명 "))
+        assertEquals("가족방2" to null, RoomName.split("가족방2")); assertEquals("3" to null, RoomName.split("3"))
+    }
+    @Test fun looseMatchCoversCountAndSpacesOnly() {
+        assertEquals(exact, m("가족 4", "가족  4")); assertEquals(loose, m("어벤져스", "어벤져스 3")); assertEquals(loose, m("우리 가족", "우리가족 4")); assertEquals(loose, m("어벤져스 3", "어벤져스(3)"))
+        for ((w, s) in listOf("가족" to "가족 모임", "가족" to "가족방 4", "가족" to "가족4", "어벤져스 3" to "어벤져스 4", "어벤져스 3" to "어벤져스", "" to "3")) assertEquals("$w/$s", none, m(w, s))
+        assertEquals("따로 보이는 인원수", loose, m("어벤져스 3", "어벤져스", "3")); assertEquals(none, m("어벤져스 3", "어벤져스", "4"))
+    }
+    @Test fun hintsAreCountedPerToken() {
+        val row = listOf("5", "현인형: 내일 봐", "오전 6:11")
+        assertEquals(1, RoomName.hintScore("현인형,빛나누나", row)); assertEquals(2, RoomName.hintScore("현인형, 5", row)); assertEquals(0, RoomName.hintScore("내일", row)); assertEquals(0, RoomName.hintScore("", row))
+        assertEquals("같은 힌트를 두 번 세지 않는다", 1, RoomName.hintScore("5,5,,", row))
+    }
+}
+
 class ReplyCacheTest {
     private var t = 1000L
     private val c = ReplyCache<Any>({ t }, ttlMs = 100, capacity = 3)

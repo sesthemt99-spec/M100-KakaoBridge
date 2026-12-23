@@ -3,12 +3,14 @@ package io.talkbridge.phone
 import android.app.Application
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import io.talkbridge.core.BluetoothServerTransport
 import io.talkbridge.core.BridgeServer
 import io.talkbridge.core.ChatMessage
@@ -53,7 +55,7 @@ object Bridge : BridgeServer.Listener {
         store = PhoneStore(app)
         replies = ReplyRegistry(app)
         avatars = Avatars(app)
-        slotSender = SlotSender({ store.slots }, SendGuard(SystemClock::elapsedRealtime), replies::sendByName) { SlotService.instance?.device() }
+        slotSender = SlotSender({ store.slots }, SendGuard(SystemClock::elapsedRealtime), replies::sendByName, { SlotService.instance?.device() }, ::saveSlotReport)
         wake = (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "talkbridge:relay").apply { setReferenceCounted(false) }
     }
@@ -120,6 +122,15 @@ object Bridge : BridgeServer.Listener {
     }
     fun testSlot(number: Int, done: (ReplyResult) -> Unit) = slotWorker.execute { slotSender.test(number).let { r -> ui.post { done(r) } } }
     fun accessibilityChanged() = changed()
+
+    /** 마지막 선톡/시험의 단계별 기록. 대화 내용과 이름은 들어 있지 않다. 메모리에만 둔다. */
+    @Volatile var slotReport = ""; private set
+    private fun saveSlotReport(r: String) {
+        val kakao = try { app.packageManager.getPackageInfo(NotificationParser.KAKAO, 0).versionName } catch (e: PackageManager.NameNotFoundException) { "없음" }
+        slotReport = "톡브리지 ${Updates.installed} · 카카오톡 $kakao · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}\n$r"
+        slotReport.lines().forEach { Log.i("TalkBridgeSlot", it) }
+        changed()
+    }
 
     override fun avatar(id: String) = avatars.get(id)
     override fun onUpdateRequest(request: JSONObject, respond: (JSONObject) -> Unit) { holdCpu(); Updates.onWatchRequest(request, respond) }

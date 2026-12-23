@@ -36,13 +36,15 @@
     <string name="slot_title">고정 선톡 방 (최대 3개)</string>
     <string name="slot_intro">워치에서 먼저 말을 걸 방입니다. 알림 답장이 가능하면 그것으로 보내고, 아니면 접근성 서비스가 카카오톡 화면을 열어 보냅니다. 카카오톡 채팅 목록에서 상단에 고정해 두세요.</string>
     <string name="slot_on">%1$d번 방 사용</string>
-    <string name="slot_name">방 이름 (카카오톡에 보이는 그대로)</string>
-    <string name="slot_hint">힌트 (선택): 같은 이름이 있을 때 목록에 함께 보이는 글, 예: 인원수 5</string>
+    <string name="slot_name">방 이름 (단톡방은 뒤의 인원수를 빼고)</string>
+    <string name="slot_hint">힌트 (이름이 같은 방이 있을 때만): 인원수나 사람 이름, 쉼표로 구분</string>
     <string name="slot_save">저장</string>
     <string name="slot_test">전송 없이 시험</string>
     <string name="slot_saved">저장했습니다</string>
     <string name="slot_testing">카카오톡을 열어 확인하는 중… 화면을 만지지 마세요</string>
     <string name="slot_test_ok">방 제목과 입력창을 확인했습니다. 아무것도 보내지 않았습니다</string>
+    <string name="slot_copy">진단 기록 복사</string>
+    <string name="slot_copied">복사했습니다. 대화 내용과 이름은 들어 있지 않습니다</string>
     <string name="slot_service_button">접근성 서비스 설정</string>
     <string name="slot_service_on">접근성 서비스: 켜짐</string>
     <string name="slot_service_off">접근성 서비스: 꺼짐 (알림 답장만 사용)</string>

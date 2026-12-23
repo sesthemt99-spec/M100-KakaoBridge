@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +21,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import io.talkbridge.core.DEFAULT_PORT
 import io.talkbridge.core.PairingManager
 import io.talkbridge.core.Slot
@@ -46,6 +49,10 @@ class MainActivity : Activity() {
             }
         }
         click(R.id.slot_service) { askAccessibility() }
+        click(R.id.slot_copy) {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("TalkBridge", Bridge.slotReport))
+            Toast.makeText(this, R.string.slot_copied, Toast.LENGTH_SHORT).show()
+        }
         buildSlots()
         toggle(R.id.sw_update, Updates.autoCheck) { on -> Updates.autoCheck = on }
         toggle(R.id.sw_enabled, Bridge.store.enabled) { on ->
@@ -113,6 +120,8 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.status).text = lines.joinToString("\n")
 
         findViewById<TextView>(R.id.slot_status).setText(if (SlotService.instance != null) R.string.slot_service_on else R.string.slot_service_off)
+        findViewById<TextView>(R.id.slot_report).run { text = Bridge.slotReport; visibility = if (text.isEmpty()) View.GONE else View.VISIBLE }
+        findViewById<View>(R.id.slot_copy).visibility = if (Bridge.slotReport.isEmpty()) View.GONE else View.VISIBLE
         showUpdate()
 
         val box = findViewById<LinearLayout>(R.id.devices)
