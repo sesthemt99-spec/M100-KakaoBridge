@@ -64,6 +64,13 @@ class RoomNameMatchTest {
         for (t in listOf("어벤져스모임", "어벤져스 팀", "새어벤져스", "어벤져스😀", "어벤져스22", "어벤져스 A")) assertFalse(t, RoomName.titleMatches("어벤져스", "어벤져스", t))
         assertEquals("이모지는 깨지 않는다", "👨\u200D👩\u200D👧 가족", RoomName.normalize("👨\u200D👩\u200D👧  가족"))
     }
+    /** 실기기 1.4.3 진단으로 확인된 형식: "어벤져스3명"과 "3명"이 나란히 있다. */
+    @Test fun attachedMemberCountInTheTitle() {
+        for (w in listOf("어벤져스", "어벤져스 3")) { assertTrue(RoomName.titleMatches(w, "어벤져스", "어벤져스3명", 3)); assertTrue(RoomName.titleMatches(w, "어벤져스", "어벤져스3명")) }
+        assertTrue("1004방 5명", RoomName.titleMatches("1004방", "1004방", "1004방5명", 5))
+        assertTrue("가족4 방의 3명", RoomName.titleMatches("가족4", "가족4", "가족43명", 3)); assertFalse("가족이 아니다", RoomName.titleMatches("가족", "가족", "가족43명", 3)); assertTrue("43명인 가족", RoomName.titleMatches("가족", "가족", "가족43명", 43))
+        for (t in listOf("어벤져스모임3명", "어벤져스3", "어벤져스3명모임", "3명")) assertFalse(t, RoomName.titleMatches("어벤져스", "어벤져스", t, 3))
+    }
     @Test fun shapeHidesTheText() {
         assertEquals("[2068]한4[2069]", RoomName.shape("\u2068어벤져스\u2069")); assertEquals("한2_숫1", RoomName.shape("가족 4")); assertEquals("글2[1F600][FFFC]", RoomName.shape("ab😀\uFFFC")); assertEquals("", RoomName.shape(""))
     }

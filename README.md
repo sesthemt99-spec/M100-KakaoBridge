@@ -7,12 +7,12 @@
 
 ## 다운로드
 
-최신 버전은 [v1.4.3](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.4.3)입니다. 휴대폰과 워치에 각각 설치합니다.
+최신 버전은 [v1.4.4](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.4.4)입니다. 휴대폰과 워치에 각각 설치합니다.
 
 | 설치할 기기 | APK | 체크섬 |
 |---|---|---|
-| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.4.3.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.3/m100-kakaobridge-phone-v1.4.3.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.3/m100-kakaobridge-phone-v1.4.3.apk.sha256) |
-| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.4.3.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.3/m100-kakaobridge-watch-v1.4.3.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.3/m100-kakaobridge-watch-v1.4.3.apk.sha256) |
+| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.4.4.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.4/m100-kakaobridge-phone-v1.4.4.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.4/m100-kakaobridge-phone-v1.4.4.apk.sha256) |
+| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.4.4.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.4/m100-kakaobridge-watch-v1.4.4.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.4/m100-kakaobridge-watch-v1.4.4.apk.sha256) |
 
 > **예전 zip에 든 APK를 설치했다면** 서명이 달라 덮어쓰기가 안 됩니다. 두 기기에서 기존 앱을 삭제한 뒤 설치하고, 다시 페어링하세요. 워치의 대화 기록도 지워집니다.
 
@@ -103,7 +103,7 @@ adb -s WATCH shell wm size ; adb -s WATCH shell wm density
 
 **2. 휴대폰**
 ```bash
-adb -s PHONE install -r m100-kakaobridge-phone-v1.4.3.apk
+adb -s PHONE install -r m100-kakaobridge-phone-v1.4.4.apk
 # 화면의 버튼 1, 2를 눌러도 되고, 아래 명령으로 해도 됩니다
 adb -s PHONE shell cmd notification allow_listener io.talkbridge.phone/io.talkbridge.phone.TalkListenerService
 adb -s PHONE shell dumpsys deviceidle whitelist +io.talkbridge.phone
@@ -113,7 +113,7 @@ adb -s PHONE shell am start -n io.talkbridge.phone/.MainActivity
 
 **3. 워치**
 ```bash
-adb -s WATCH install -r m100-kakaobridge-watch-v1.4.3.apk
+adb -s WATCH install -r m100-kakaobridge-watch-v1.4.4.apk
 adb -s WATCH shell dumpsys deviceidle whitelist +io.talkbridge.watch     # Android 6 이상
 adb -s WATCH shell am start -n io.talkbridge.watch/.MainActivity
 ```
