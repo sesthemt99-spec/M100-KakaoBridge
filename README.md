@@ -7,12 +7,12 @@
 
 ## 다운로드
 
-최신 버전은 [v1.4.3](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.4.3)입니다. 휴대폰과 워치에 각각 설치합니다.
+최신 버전은 [v1.4.4](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.4.4)입니다. 휴대폰과 워치에 각각 설치합니다.
 
 | 설치할 기기 | APK | 체크섬 |
 |---|---|---|
-| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.4.3.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.3/m100-kakaobridge-phone-v1.4.3.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.3/m100-kakaobridge-phone-v1.4.3.apk.sha256) |
-| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.4.3.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.3/m100-kakaobridge-watch-v1.4.3.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.3/m100-kakaobridge-watch-v1.4.3.apk.sha256) |
+| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.4.4.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.4/m100-kakaobridge-phone-v1.4.4.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.4/m100-kakaobridge-phone-v1.4.4.apk.sha256) |
+| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.4.4.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.4/m100-kakaobridge-watch-v1.4.4.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.4/m100-kakaobridge-watch-v1.4.4.apk.sha256) |
 
 > **예전 zip에 든 APK를 설치했다면** 서명이 달라 덮어쓰기가 안 됩니다. 두 기기에서 기존 앱을 삭제한 뒤 설치하고, 다시 페어링하세요. 워치의 대화 기록도 지워집니다.
 
@@ -103,7 +103,7 @@ adb -s WATCH shell wm size ; adb -s WATCH shell wm density
 
 **2. 휴대폰**
 ```bash
-adb -s PHONE install -r m100-kakaobridge-phone-v1.4.3.apk
+adb -s PHONE install -r m100-kakaobridge-phone-v1.4.4.apk
 # 화면의 버튼 1, 2를 눌러도 되고, 아래 명령으로 해도 됩니다
 adb -s PHONE shell cmd notification allow_listener io.talkbridge.phone/io.talkbridge.phone.TalkListenerService
 adb -s PHONE shell dumpsys deviceidle whitelist +io.talkbridge.phone
@@ -113,7 +113,7 @@ adb -s PHONE shell am start -n io.talkbridge.phone/.MainActivity
 
 **3. 워치**
 ```bash
-adb -s WATCH install -r m100-kakaobridge-watch-v1.4.3.apk
+adb -s WATCH install -r m100-kakaobridge-watch-v1.4.4.apk
 adb -s WATCH shell dumpsys deviceidle whitelist +io.talkbridge.watch     # Android 6 이상
 adb -s WATCH shell am start -n io.talkbridge.watch/.MainActivity
 ```
@@ -208,7 +208,7 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 | `가족 4` | 1:1 친구 "가족"만 있음 | 멈춤 |
 | `가족` | 가족 모임, 가족방, 우리 가족 | 멈춤 |
 
-- 방을 연 뒤에는 제목을 인원수와 보이지 않는 글자, 구분점 없이 비교합니다. 이름이 겹치는 방 중에서 고른 경우에만 인원수까지 맞아야 합니다.
+- 방을 연 뒤에는 제목을 인원수와 보이지 않는 글자, 구분점 없이 비교합니다. `어벤져스3명`처럼 붙은 인원수는 화면에 따로 표시된 인원수와 같을 때만 뗍니다. 이름이 겹치는 방 중에서 고른 경우에만 인원수까지 맞아야 합니다.
 - 이름이 그대로 맞는 방이 첫 화면에 하나뿐이면 바로 엽니다. **같은 이름의 다른 방이 목록 아래쪽에 있으면 알아채지 못하므로**, 그럴 때는 인원수까지 적거나 카카오톡에서 방 이름을 바꿔 구분하세요.
 
 ## 연속 답장

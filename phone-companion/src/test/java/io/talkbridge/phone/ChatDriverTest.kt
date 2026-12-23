@@ -272,6 +272,20 @@ class ChatDriverTest {
         modern(FakeKakao.Room("어벤져스", "3", title = "어벤져스 모임")).expectStop("titleMismatch", named("어벤져스"))
     }
 
+    /** 실기기 1.4.3 진단(카카오톡 26.11.0): 제목이 "어벤져스3명"으로 붙어 있고 바로 옆에 "3명"이 또 있다. */
+    @Test fun titleWithGluedMemberCountIsAccepted() {
+        fun room(name: String, count: String, title: String, head: String) = FakeKakao.Room(name, count, title = title, headCount = head)
+        for (n in listOf("어벤져스", "어벤져스 3")) modern(room("어벤져스", "3", "어벤져스3명", "3명")).expectSent(named(n), "어벤져스")
+        modern(room("어벤져스", "3", "어벤져스4명", "4명")).expectSent(named("어벤져스"), "어벤져스")      // 목록보다 방 안의 인원수가 최신
+        modern(room("어벤져스", "3", "어벤져스3명", "")).expectSent(named("어벤져스"), "어벤져스")         // 옆 표시가 없으면 목록의 인원수로
+        modern(room("가족방2", "3", "가족방23명", "3명")).expectSent(named("가족방2"), "가족방2")
+        // 옆에 보이는 인원수와 다르면 이름의 일부다
+        modern(room("가족방", "5", "가족방23명", "3명")).expectStop("titleMismatch", named("가족방"))
+        modern(room("어벤져스", "3", "어벤져스모임3명", "3명")).expectStop("titleMismatch", named("어벤져스"))
+        // 이름이 겹치는 방 중에서 골랐으면 인원수까지 맞아야 한다
+        modern(room("가족", "4", "가족7명", "7명"), FakeKakao.Room("가족", "7")).expectStop("titleMismatch", named("가족 4"))
+    }
+
     @Test fun titleMismatchReportShowsOnlyCharacterKinds() {
         val o = ChatDriver(modern(FakeKakao.Room("어벤져스", "3", title = "\u2068비밀모임\u2069"))).send(named("어벤져스"), "x")
         assertEquals("titleMismatch", o.result.code); assertTrue(o.report, "[2068]한4[2069]" in o.report && "설정한 이름 한4" in o.report); assertFalse("비밀" in o.report)

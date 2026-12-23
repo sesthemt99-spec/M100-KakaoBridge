@@ -53,11 +53,16 @@ object RoomName {
         return if (base == key(wanted) || base == key(wb) || key(label) == key(wanted)) Grade.NORMALIZED else Grade.NONE
     }
 
-    /** 열린 방의 제목 글 하나가 그 방의 것인지. 인원수는 보지 않는다. [row] 는 목록에서 고른 줄의 이름. */
-    fun titleMatches(wanted: String, row: String, title: String): Boolean {
+    /**
+     * 열린 방의 제목 글 하나가 그 방의 것인지. 인원수는 보지 않는다. [row] 는 목록에서 고른 줄의 이름.
+     * [counts] 는 화면에 따로 표시된 인원수. "어벤져스3명"처럼 붙어 있으면 이 숫자와 같을 때만 뗀다.
+     * 아무 숫자나 떼면 "가족방2"(3명)의 "가족방23명"을 "가족방"으로 잘못 볼 수 있다.
+     */
+    fun titleMatches(wanted: String, row: String, title: String, counts: Set<Int> = emptySet()): Boolean {
         val t = title.replace(Regex(""",\s*(참여자\s*)?\d{1,4}\s*명.*$"""), "")          // 화면 낭독용 "어벤져스, 3명 참여 중"
         val names = setOf(key(wanted), key(normalizeRoomTitle(wanted)), key(row)) - ""
-        return listOf(key(t), key(normalizeRoomTitle(t))).any { k ->
+        val glued = counts.map { "${it}명" }.filter { key(t).endsWith(it) }.map { key(t).removeSuffix(it) }
+        return (listOf(key(t), key(normalizeRoomTitle(t))) + glued).any { k ->
             // 이름 앞뒤에 구분점 같은 기호만 붙은 것은 같은 제목이다. 글자, 숫자, 이모지가 더 있으면 다른 방이다.
             names.any { n -> k == n || k.contains(n) && DECORATION.matches(k.replaceFirst(n, "")) }
         }

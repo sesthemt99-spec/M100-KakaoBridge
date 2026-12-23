@@ -336,11 +336,16 @@ class ChatDriver(private val ui: UiDevice) {
                 if (isList(root, true)) return@waitFor null
                 val head = root.walk().filter { it.bottom < h / 4 && !it.editable && !inBigList(it, h) }.toList()
                 heads = head.flatMap { listOf(it.text, it.desc) }.filter { it.isNotBlank() }.distinct()
-                val title = head.firstOrNull { n -> listOf(n.text, n.desc).any { RoomName.titleMatches(slot.name, room.label, it) } }
+                fun beside(n: UiNode) = head.filter { it != n && it.left > n.left && (it.top + it.bottom) / 2 in n.top..n.bottom }
+                    .firstNotNullOfOrNull { NUMBER.matchEntire(label(it))?.groupValues?.get(1)?.toInt() }
+                val title = head.firstOrNull { n ->
+                    // 옆에 인원수가 보이면 그것만 믿고, 없을 때만 목록에서 본 인원수를 쓴다
+                    val counts = setOfNotNull(beside(n) ?: room.count)
+                    listOf(n.text, n.desc).any { RoomName.titleMatches(slot.name, room.label, it, counts) }
+                }
                 when {
                     title != null -> {
-                        val count = head.filter { it != title && it.left > title.left && (it.top + it.bottom) / 2 in title.top..title.bottom }
-                            .firstNotNullOfOrNull { NUMBER.matchEntire(label(it))?.groupValues?.get(1)?.toInt() } ?: RoomName.split(label(title)).second
+                        val count = beside(title) ?: RoomName.split(label(title)).second
                         true.takeIf { !(room.rivals && count != null && room.count != null && count != room.count) }
                     }
                     people.size >= 2 && RoomName.hintScore(people.joinToString(","), heads) == people.size -> true
