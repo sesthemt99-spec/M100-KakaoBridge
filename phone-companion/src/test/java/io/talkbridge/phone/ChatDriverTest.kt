@@ -39,7 +39,7 @@ private class FakeKakao(val rooms: List<Room>, val look: Look = Look.LABELED) : 
     var opensWrong: Room? = null
     /** 목록을 읽을 때마다 불린다. 배지, 광고, 새 메시지로 목록이 바뀌는 상황을 만든다. */
     var reads = 0; var onListRead: (FakeKakao) -> Unit = {}
-    var ad = false
+    var ad = false; var sendLabel = "전송"; var mic = false
 
     override fun locked() = isLocked
     override fun wake() { wakes++ }
@@ -77,7 +77,8 @@ private class FakeKakao(val rooms: List<Room>, val look: Look = Look.LABELED) : 
                 N(kids = listOf(N("12", top = 60, bottom = 120, left = 50), N(r.title, top = 60, bottom = 120, left = 200), N(r.headCount, top = 60, bottom = 120, left = 500))),
                 N(scrollable = true, top = 180, bottom = 1700, kids = listOf(N("다른 사람", top = 200, bottom = 240), N("전송", top = 900, bottom = 950, clickable = true, onClick = { fail("본문의 글을 눌렀다") })))) +
                 (0 until inputs).map { N(r.draft.ifEmpty { "메시지 입력" }, top = 1750, bottom = 1850, left = it, editable = true, showingHint = r.draft.isEmpty(), onText = { t -> r.draft = t; onType(this) }) } +
-                if (hasSend && r.draft.isNotEmpty()) listOf(N(top = 1750, bottom = 1850, clickable = true, onClick = { if (sendWorks) { sent += r.name to r.draft; r.draft = "" } }, kids = listOf(N(desc = "전송", top = 1760, bottom = 1840)))) else emptyList())
+                (if (mic) listOf(N(desc = if (r.draft.isEmpty()) "음성메시지" else "", top = 1750, bottom = 1850, left = 700, right = 800, clickable = true, onClick = { fail("다른 버튼을 눌렀다") })) else emptyList()) +
+                if (hasSend && r.draft.isNotEmpty()) listOf(N(top = 1750, bottom = 1850, clickable = true, onClick = { if (sendWorks) { sent += r.name to r.draft; r.draft = "" } }, left = 850, right = 1000, kids = listOf(N(desc = sendLabel, top = 1760, bottom = 1840, left = 860, right = 990)))) else emptyList())
             }
             else -> N(bottom = 2000, kids = bar())
         }
@@ -262,6 +263,25 @@ class ChatDriverTest {
         val r = { FakeKakao.Room("어벤져스", "3", title = "현인형, 빛나누나, 나") }
         modern(r()).expectSent(named("어벤져스", "현인형,빛나누나"), "어벤져스")
         modern(r()).expectStop("titleMismatch", named("어벤져스", "현인형,없는사람")); modern(r()).expectStop("titleMismatch", named("어벤져스", "현인형")); modern(r()).expectStop("titleMismatch", named("어벤져스"))
+    }
+
+    /** 실기기 1.4.2 진단: 방은 맞게 열렸는데 제목 글이 6자(이름 4자 + 보이지 않는 글자 2개)였다. */
+    @Test fun titleWithHiddenCharactersIsAccepted() {
+        for (t in listOf("\u2068어벤져스\u2069", "어벤져스 \uFFFC", "어벤져스 ·"))
+            for (n in listOf("어벤져스", "어벤져스 3")) modern(FakeKakao.Room("어벤져스", "3", title = t)).apply { start = "chats" }.expectSent(named(n), "어벤져스")
+        modern(FakeKakao.Room("어벤져스", "3", title = "어벤져스 모임")).expectStop("titleMismatch", named("어벤져스"))
+    }
+
+    @Test fun titleMismatchReportShowsOnlyCharacterKinds() {
+        val o = ChatDriver(modern(FakeKakao.Room("어벤져스", "3", title = "\u2068비밀모임\u2069"))).send(named("어벤져스"), "x")
+        assertEquals("titleMismatch", o.result.code); assertTrue(o.report, "[2068]한4[2069]" in o.report && "설정한 이름 한4" in o.report); assertFalse("비밀" in o.report)
+    }
+
+    @Test fun sendButtonVariants() {
+        for (l in listOf("전송", "보내기", "메시지 전송", "전송 버튼", "Send")) modern(family).apply { sendLabel = l }.expectSent(slot, "가족방")
+        modern(family).apply { sendLabel = "" }.expectSent(slot, "가족방")                       // 이름이 없어도 새로 생긴 버튼이 하나면
+        modern(family).apply { sendLabel = "이모티콘" }.expectStop("noSendButton")
+        modern(family).apply { sendLabel = ""; mic = true }.expectStop("noSendButton")            // 새 후보가 둘이면 고르지 않는다
     }
 
     // ── 목록이 바뀔 때 ──

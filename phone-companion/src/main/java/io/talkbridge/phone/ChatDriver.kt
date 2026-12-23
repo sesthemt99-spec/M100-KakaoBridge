@@ -88,16 +88,19 @@ class ChatDriver(private val ui: UiDevice) {
             if (dryRun) { note("시험이라 여기서 끝냄. 아무것도 쓰지 않음"); return outcome(ReplyResult.OK) }
 
             step = Step.TYPE
+            val before = look()?.let(::besideInput).orEmpty().toSet()
             if (!input.setText(text)) stop("입력창에 쓸 수 없습니다", "noInput")
             try {
                 waitFor("입력한 글을 확인하지 못했습니다", "noInput") { root -> inputIn(root)?.takeIf { it.text == text } }
+                note("글을 입력하고 확인함")
                 step = Step.SEND
-                val button = waitFor("전송 버튼을 찾지 못했습니다", "noSendButton") { sendButtonIn(it) }
+                val button = waitFor("전송 버튼을 찾지 못했습니다", "noSendButton") { sendButtonIn(it) ?: newButtonIn(it, before) }
                 checkTitle(slot, room)                   // 누르기 직전에 한 번 더
                 if (look()?.let(::inputIn)?.text != text) stop("입력창 내용이 바뀌어 멈췄습니다", "noInput")
                 pressed = true
                 if (!button.click()) { pressed = false; stop("전송 버튼을 누를 수 없습니다", "noSendButton") }
             } catch (e: Stop) {
+                if (e.result.code == "noSendButton" && !ui.locked()) note("글이 있는 상태의 " + describe(ui.root()))
                 if (!pressed && !ui.locked()) ui.root()?.let(::inputIn)?.takeIf { it.text == text }?.setText("")     // 쓴 글을 남기지 않는다
                 throw e
             }
@@ -345,7 +348,7 @@ class ChatDriver(private val ui: UiDevice) {
                 }
             }
         } catch (e: Stop) {
-            if (e.result.code == "titleMismatch") note("위쪽 글 ${heads.size}개의 길이 ${heads.map { it.length }}, 정규화한 이름과 같은 글 ${heads.count { RoomName.titleMatches(slot.name, room.label, it) }}개" +
+            if (e.result.code == "titleMismatch") note("위쪽 글 ${heads.map(RoomName::shape)}, 설정한 이름 ${RoomName.shape(slot.name)}, 이름을 포함한 글 ${heads.count { RoomName.key(it).contains(RoomName.key(RoomName.normalizeRoomTitle(slot.name))) }}개, 같은 글 ${heads.count { RoomName.titleMatches(slot.name, room.label, it) }}개" +
                 if (people.isEmpty()) "" else ", 힌트 ${RoomName.hintScore(people.joinToString(","), heads)}/${people.size}개 보임")
             throw e
         }
@@ -355,10 +358,21 @@ class ChatDriver(private val ui: UiDevice) {
 
     private fun sendButtonIn(root: UiNode): UiNode? {
         val input = inputIn(root) ?: return null
-        return root.walk().filter { n -> SEND.any { n.text.trim().equals(it, true) || n.desc.trim().equals(it, true) } }
+        return root.walk().filter { n -> SEND.matches(n.text.trim()) || SEND.matches(n.desc.trim()) }
             .filter { it.bottom > input.top - root.bottom / 10 }      // 메시지 본문의 "전송"이라는 글이 아니라 입력칸 옆의 버튼
             .mapNotNull(::clickTarget).distinct().singleOrNull()
     }
+
+    /** 입력칸과 같은 높이에서 오른쪽에 있는 버튼들. */
+    private fun besideInput(root: UiNode): List<UiNode> {
+        val input = inputIn(root) ?: return emptyList()
+        val y = (input.top + input.bottom) / 2
+        return root.walk().filter { it.clickable && !it.editable && y in it.top..it.bottom && it.left >= root.right * 7 / 10 && it.right - it.left < root.right / 3 }.toList()
+    }
+
+    /** 이름 없는 전송 버튼: 글을 쓴 뒤에 입력칸 오른쪽에 새로 생긴, 이름 없는 버튼이 하나뿐일 때만. */
+    private fun newButtonIn(root: UiNode, before: Set<UiNode>): UiNode? =
+        besideInput(root).filter { b -> b !in before && b.walk().all { label(it).isEmpty() } }.distinct().singleOrNull()
 
     // ── 공통 ─────────────────────────────────────────────────────
 
@@ -408,7 +422,7 @@ class ChatDriver(private val ui: UiDevice) {
         val h = root.bottom.coerceAtLeast(1); val w = root.right.coerceAtLeast(1)
         val all = root.walk().take(2000).toList()
         fun show(n: UiNode) = label(n).let { l ->
-            val name = if (l.isEmpty()) "이름없음" else if (l in KNOWN || CHAT.matches(l) && l.length < 20) l else "글${l.length}자"
+            val name = if (l.isEmpty()) "이름없음" else if (SEND.matches(l)) l else if (l in KNOWN || CHAT.matches(l) && l.length < 20) l else "글${l.length}자"
             "$name(${n.left * 100 / w},${n.top * 100 / h}${if (clickTarget(n) != null) " 버튼" else ""}${if (isSelected(n)) " 선택" else ""})"
         }
         val top = all.filter { it.bottom < h * 3 / 10 && !inBigList(it, h) && label(it).isNotEmpty() }.take(12)
@@ -429,7 +443,7 @@ class ChatDriver(private val ui: UiDevice) {
         private val UNREAD = setOf("안읽음", "안 읽음", "읽지 않음", "Unread")
         private val OTHER_CHIPS = setOf("ChatGPT", "통화", "Calls")
         private val KNOWN = OTHER_TABS + ALL + UNREAD + OTHER_CHIPS + setOf("검색", "Search", "전송", "메시지 입력", "닫기", "확인", "취소")
-        private val SEND = listOf("전송", "보내기", "Send")
+        private val SEND = Regex("""^((메시지\s*)?(전송|보내기)(\s*버튼)?|send(\s*message)?)$""", RegexOption.IGNORE_CASE)
         val LOCKED = ReplyResult("휴대폰이 잠겨 있어 선톡을 보낼 수 없습니다", "phoneLocked")
     }
 }

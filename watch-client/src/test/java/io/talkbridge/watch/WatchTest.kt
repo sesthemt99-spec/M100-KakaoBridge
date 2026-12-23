@@ -281,6 +281,19 @@ class WatchTest {
         assertEquals("같은 이름이 둘이면 섞지 않는다", "slot:가족방", room)
     }
 
+    @Test fun replyWithoutSessionFallsBackToThePinnedRoom() {
+        fun reply(code: String): Bubble { val room = Hub.db.roomNamed("어벤져스") ?: "real"; Hub.db.insertOutgoing("rid-$code", room, "ㅎㅇ", now); Hub.onReplyResult("rid-$code", ReplyResult("실패", code)); settle(); return Hub.db.messages(room).last() }
+        Hub.startLink(); Hub.db.clear(); Hub.db.insertIncoming(msg("real", "어벤져스", "a", "x", 60, true), true)
+        Hub.onSlots(listOf(Slot(1, "어벤져스 3", enabled = true)))
+        reply("noSession").let { assertEquals("선톡으로 다시 보내는 중", 1 to 1, it.slot to it.status); assertNotEquals("rid-noSession", it.id) }
+        reply("sessionExpired").let { assertEquals(1 to 1, it.slot to it.status) }
+        reply("timeout").let { assertEquals("갔을 수도 있는 것은 다시 보내지 않는다", 0 to 3, it.slot to it.status) }
+        Hub.onSlots(listOf(Slot(1, "회사", enabled = true))); reply("sessionClosed").let { assertEquals("고정 방이 아니면 그대로 실패", 0 to 3, it.slot to it.status) }
+        Hub.onSlots(listOf(Slot(1, "어벤져스", enabled = true))); Hub.db.insertIncoming(msg("other", "어벤져스", "b", "y", 50, true), true)
+        reply("noSession").let { assertEquals("같은 이름의 대화가 둘이면 하지 않는다", 0 to 3, it.slot to it.status) }
+        Hub.stopLink()
+    }
+
     @Test fun setupBackButtonIsTheSystemBack() {
         val a = Robolectric.buildActivity(SetupActivity::class.java).setup().get(); settle()
         assertEquals("뒤로가기", a.findViewById<TextView>(R.id.back).text.toString())

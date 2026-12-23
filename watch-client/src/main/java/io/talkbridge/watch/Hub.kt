@@ -14,6 +14,7 @@ import io.talkbridge.core.ClientTransport
 import io.talkbridge.core.Crypto
 import io.talkbridge.core.DEFAULT_PORT
 import io.talkbridge.core.ReplyResult
+import io.talkbridge.core.RoomName
 import io.talkbridge.core.Slot
 import io.talkbridge.core.TcpClientTransport
 import org.json.JSONObject
@@ -150,7 +151,24 @@ object Hub : BridgeClient.Listener {
     }
 
     override fun onReplyResult(rid: String, result: ReplyResult) {
-        io.execute { db.setResult(rid, result.error); changed() }
+        io.execute { if (!retryAsSlot(rid, result)) db.setResult(rid, result.error); changed() }
+    }
+
+    /**
+     * 알림 답장 세션이 없어 확실히 보내지 못한 답장은, 같은 이름의 고정 방이 켜져 있으면 선톡으로 한 번 더 보낸다.
+     * 이름이 같은 대화나 슬롯이 둘 이상이면 어느 방인지 알 수 없으므로 하지 않는다.
+     */
+    private fun retryAsSlot(rid: String, result: ReplyResult): Boolean {
+        if (result.code !in setOf("noSession", "sessionExpired", "sessionClosed")) return false
+        val m = db.sent(rid) ?: return false
+        if (m.slot != 0 || db.roomNamed(m.name) != m.room) return false
+        fun key(s: String) = RoomName.key(RoomName.normalizeRoomTitle(s))
+        val slot = prefs.slots.filter { key(it.name) == key(m.name) }.singleOrNull() ?: return false
+        val c = client ?: return false
+        val next = Crypto.hex(Crypto.random(12))
+        db.retryAsSlot(rid, next, slot.number)
+        c.slotSend(next, slot.number, slot.name, m.text)
+        return true
     }
 
     fun statusText(c: Context): String = when (status) {
