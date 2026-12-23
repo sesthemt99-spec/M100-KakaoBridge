@@ -9,9 +9,47 @@ object RoomName {
     /** 보이는 글자가 같으면 같은 이름. 앞뒤와 연속된 공백, 자모 분리형(NFD) 차이만 무시한다. */
     fun normalize(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC).replace(Regex("""[\s\u00A0]+"""), " ").trim()
     fun same(a: String, b: String) = normalize(a).let { it.isNotEmpty() && it == normalize(b) }
+
+    enum class Match { NONE, LOOSE, EXACT }
+
+    private val COUNT = Regex("""^(.+?)(?:\s+(\d{1,4})|\s*[(\[](\d{1,4})[)\]])\s*명?$""")
+    private val INVISIBLE = Regex("""[\s\u200B-\u200F\u2060\uFEFF]+""")
+    private fun key(s: String) = normalize(s).replace(INVISIBLE, "")
+
+    /** "어벤져스 3", "어벤져스 (3)", "어벤져스 3명" → 이름과 인원수. 붙여 쓴 "가족방2"는 이름의 일부로 본다. */
+    fun split(s: String): Pair<String, Int?> {
+        val n = normalize(s)
+        val (base, a, b) = COUNT.matchEntire(n)?.destructured ?: return n to null
+        return base to (a + b).toInt()
+    }
+
+    /**
+     * 설정한 이름 [wanted] 와 화면의 이름 [shown] 을 비교한다.
+     * LOOSE 는 띄어쓰기만 다르거나, 화면 쪽에 인원수가 붙은 경우뿐이다. "가족"으로 "가족 모임"을 고르지 않는다.
+     * [wanted] 에 인원수를 적었는데 화면이 따로 보여 주면, 같은 숫자가 [around] 에 있어야 한다.
+     */
+    fun match(wanted: String, shown: String, around: List<String> = emptyList()): Match {
+        if (key(wanted).isEmpty() || key(shown).isEmpty()) return Match.NONE
+        if (same(wanted, shown)) return Match.EXACT
+        val (wb, wc) = split(wanted); val (sb, sc) = split(shown)
+        val loose = key(wanted) == key(shown) ||
+            sc != null && key(sb) == key(wanted) ||
+            wc != null && sc == wc && key(sb) == key(wb) ||
+            wc != null && key(shown) == key(wb) && around.any { normalize(it).trim('(', ')', '[', ']', '명', ' ').toIntOrNull() == wc }
+        return if (loose) Match.LOOSE else Match.NONE
+    }
+
+    /**
+     * 쉼표로 나눈 힌트 중 [texts] 에 있는 것의 수. 글 전체, 또는 쉼표·쌍점으로 나눈 한 토막("현인형: 안녕"의 현인형)과 같아야 센다.
+     * 후보가 여러 개일 때 고르는 데만 쓰며, 전부 맞을 필요는 없다.
+     */
+    fun hintScore(hint: String, texts: List<String>): Int {
+        val parts = texts.flatMap { t -> listOf(t) + t.split(',', '，', '、', ':', '·') }.map(::key).toSet()
+        return hint.split(',', '，', '、').map(::key).filter { it.isNotEmpty() }.distinct().count { it in parts }
+    }
 }
 
-/** 고정 선톡 방 하나. [hint] 는 같은 이름의 방을 가려낼 때 목록에서 함께 보여야 하는 글(예: 인원수 "5"). */
+/** 고정 선톡 방 하나. [hint] 는 같은 이름의 방이 여러 개일 때만 쓰는 단서. 쉼표로 여러 개(예: "현인형,빛나누나" 또는 인원수 "5"). */
 data class Slot(val number: Int, val name: String = "", val hint: String = "", val enabled: Boolean = false)
 
 /** 선톡 방 목록. 번호는 1~3 고정이라 네 번째는 만들 수 없다. */

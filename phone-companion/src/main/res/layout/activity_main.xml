@@ -29,6 +29,9 @@
         <TextView android:id="@+id/slot_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textSize="14sp" />
         <Button android:id="@+id/slot_service" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/slot_service_button" />
         <LinearLayout android:id="@+id/slots" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <TextView android:id="@+id/slot_report" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:background="#FFFFFF" android:padding="10dp" android:textIsSelectable="true" android:textSize="12sp" android:visibility="gone" />
+        <Button android:id="@+id/slot_copy" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/slot_copy" android:visibility="gone" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp"
             android:text="@string/up_title" android:textSize="16sp" android:textStyle="bold" android:textColor="#16211C" />
         <TextView android:id="@+id/update_status" android:layout_width="match_parent" android:layout_height="wrap_content"

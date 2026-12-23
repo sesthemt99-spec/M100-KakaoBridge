@@ -18,7 +18,9 @@ class SlotSender(
     /** 이름이 같은 방이 하나뿐이고 세션이 살아 있으면 보내고 결과를, 아니면 null. */
     private val viaNotification: (name: String, text: String) -> ReplyResult?,
     /** 접근성 서비스가 꺼져 있으면 null. */
-    private val screen: () -> UiDevice?
+    private val screen: () -> UiDevice?,
+    /** 화면으로 보냈거나 시험했을 때의 단계별 기록. */
+    private val onReport: (String) -> Unit = {}
 ) {
     fun send(number: Int, shownName: String, text: String): ReplyResult {
         val slot = slots().active(number) ?: return ReplyResult("휴대폰에서 꺼진 슬롯입니다", "slotOff")
@@ -30,12 +32,13 @@ class SlotSender(
         }
         var maybeSent = true                       // 예외로 끝나면 보냈을 수도 있다고 본다
         try {
-            // 힌트가 있다는 것은 같은 이름의 방이 있다는 뜻이다. 알림만으로는 구분할 수 없어 화면으로만 보낸다.
+            // 힌트는 같은 이름의 방이 있을 때 적는다. 알림만으로는 어느 방인지 구분할 수 없어 화면으로만 보낸다.
             if (slot.hint.isEmpty()) viaNotification(slot.name, text)?.let { if (it.ok) return it }
             val device = screen()
             if (device == null) { maybeSent = false; return NO_SERVICE }
             val r = ChatDriver(device).send(slot, text)
             maybeSent = r.maybeSent
+            onReport("선톡 · ${r.result.code.ifEmpty { "성공" }}\n${r.report}")
             return r.result
         } catch (e: RuntimeException) {            // 화면이 바뀌는 순간의 접근성 오류
             return ReplyResult("선톡 처리 중 오류 — 카톡에서 확인하세요", "unconfirmed")
@@ -47,7 +50,11 @@ class SlotSender(
         val slot = slots().active(number) ?: return ReplyResult("슬롯을 켜고 저장하세요", "slotOff")
         val probe = "\u0000test"
         if (guard.begin(slot, probe) != SendGuard.Verdict.OK) return ReplyResult("다른 선톡을 보내는 중입니다", "busy")
-        try { return screen()?.let { ChatDriver(it).send(slot, "", dryRun = true).result } ?: NO_SERVICE }
+        try {
+            val r = ChatDriver(screen() ?: return NO_SERVICE).send(slot, "", dryRun = true)
+            onReport("시험 · ${r.result.code.ifEmpty { "성공" }}\n${r.report}")
+            return r.result
+        }
         catch (e: RuntimeException) { return ReplyResult("시험 중 오류: ${e.javaClass.simpleName}", "error") } finally { guard.end(slot, probe, false) }
     }
 
