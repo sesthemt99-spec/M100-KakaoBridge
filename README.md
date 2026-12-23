@@ -7,12 +7,12 @@
 
 ## 다운로드
 
-최신 버전은 [v1.4.1](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.4.1)입니다. 휴대폰과 워치에 각각 설치합니다.
+최신 버전은 [v1.4.2](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/tag/v1.4.2)입니다. 휴대폰과 워치에 각각 설치합니다.
 
 | 설치할 기기 | APK | 체크섬 |
 |---|---|---|
-| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.4.1.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.1/m100-kakaobridge-phone-v1.4.1.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.1/m100-kakaobridge-phone-v1.4.1.apk.sha256) |
-| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.4.1.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.1/m100-kakaobridge-watch-v1.4.1.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.1/m100-kakaobridge-watch-v1.4.1.apk.sha256) |
+| 휴대폰 (Android 8.0 이상) | [m100-kakaobridge-phone-v1.4.2.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.2/m100-kakaobridge-phone-v1.4.2.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.2/m100-kakaobridge-phone-v1.4.2.apk.sha256) |
+| M100 워치 (Android 4.4 이상) | [m100-kakaobridge-watch-v1.4.2.apk](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.2/m100-kakaobridge-watch-v1.4.2.apk) | [.sha256](https://github.com/sesthemt99-spec/M100-KakaoBridge/releases/download/v1.4.2/m100-kakaobridge-watch-v1.4.2.apk.sha256) |
 
 > **예전 zip에 든 APK를 설치했다면** 서명이 달라 덮어쓰기가 안 됩니다. 두 기기에서 기존 앱을 삭제한 뒤 설치하고, 다시 페어링하세요. 워치의 대화 기록도 지워집니다.
 
@@ -103,7 +103,7 @@ adb -s WATCH shell wm size ; adb -s WATCH shell wm density
 
 **2. 휴대폰**
 ```bash
-adb -s PHONE install -r m100-kakaobridge-phone-v1.4.1.apk
+adb -s PHONE install -r m100-kakaobridge-phone-v1.4.2.apk
 # 화면의 버튼 1, 2를 눌러도 되고, 아래 명령으로 해도 됩니다
 adb -s PHONE shell cmd notification allow_listener io.talkbridge.phone/io.talkbridge.phone.TalkListenerService
 adb -s PHONE shell dumpsys deviceidle whitelist +io.talkbridge.phone
@@ -113,7 +113,7 @@ adb -s PHONE shell am start -n io.talkbridge.phone/.MainActivity
 
 **3. 워치**
 ```bash
-adb -s WATCH install -r m100-kakaobridge-watch-v1.4.1.apk
+adb -s WATCH install -r m100-kakaobridge-watch-v1.4.2.apk
 adb -s WATCH shell dumpsys deviceidle whitelist +io.talkbridge.watch     # Android 6 이상
 adb -s WATCH shell am start -n io.talkbridge.watch/.MainActivity
 ```
@@ -167,7 +167,7 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 
 **설정 (휴대폰 앱 → 고정 선톡 방)**
 1. 카카오톡 채팅 목록에서 그 방을 **상단에 고정**합니다. 목록을 조금만 내려 보고 없으면 멈추기 때문입니다.
-2. 방 이름을 적고, 사용을 켜고 저장합니다. 단톡방은 **뒤의 인원수를 빼고** 적습니다(`어벤져스 3` → `어벤져스`).
+2. 방 이름을 적고, 사용을 켜고 저장합니다. 단톡방 뒤의 인원수는 적어도 되고 빼도 됩니다(`어벤져스 3`, `어벤져스`).
    힌트는 **이름이 같은 방이 또 있을 때만** 적습니다. 인원수나 목록에 보이는 사람 이름을 쉼표로 구분합니다(예: `5` 또는 `현인형,빛나누나`). 힌트를 적으면 알림 답장을 건너뛰고 항상 화면으로 보내므로, 필요 없으면 비워 두세요.
 3. **접근성 서비스 설정** → 안내 확인 → "톡브리지 고정 방 선톡"을 켭니다.
    Android 13 이상에서 "제한된 설정"으로 막히면: 휴대폰 설정 → 앱 → 톡브리지 → 오른쪽 위 ⋮ → **제한된 설정 허용**
@@ -187,8 +187,8 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 | 카카오톡이 아닌 화면이 앞에 있습니다 (앱 이름) | 그 앱이나 팝업을 닫고 다시 |
 | 채팅 탭을 찾지 못했습니다 / 채팅 목록이 나오지 않았습니다 | 카카오톡 앱 잠금이나 광고 창이 있는지 확인. 계속되면 진단 기록을 알려 주기 |
 | 목록에서 방을 찾지 못했습니다 | 방 이름 확인, 상단 고정 |
-| 이름이 같거나 비슷한 방이 여러 개라… | 힌트 적기 |
-| 힌트로도 하나로 좁혀지지 않아… | 그 방에만 있는 단서로 힌트 바꾸기 |
+| 이름이 같거나 비슷한 방이 여러 개라… | 이름에 인원수까지 적기(`가족 4`), 또는 그 방에만 있는 단서로 힌트 적기 |
+| 채팅 목록이 계속 바뀌어… | 잠시 뒤 다시 |
 | 열린 방의 제목이 … 달라 멈췄습니다 | 이름을 카카오톡 방 제목과 똑같이 (인원수 제외) |
 | 입력창에 쓰던 글이 있어… | 카카오톡에서 그 글을 보내거나 지우기 |
 | 같은 글을 방금 보냈습니다 | 30초 뒤 다시, 또는 다른 글로 |
@@ -196,15 +196,20 @@ adb -s WATCH shell dumpsys meminfo io.talkbridge.watch
 
 **이름을 맞추는 규칙**
 
-| 적은 이름 | 고르는 방 | 고르지 않는 방 |
-|---|---|---|
-| `가족` | `가족`, `가족 4`, `가족 (4)` | `가족4`, `가족방`, `가족 모임`, `우리 가족` |
-| `우리 가족` | `우리 가족`, `우리가족 4` | `우리 가족들` |
-| `어벤져스 3` | `어벤져스 3`, `어벤져스`+따로 표시된 `3` | `어벤져스 4` |
+비교할 때는 앞뒤 공백과 **끝의 인원수**를 뺍니다(`어벤져스 3`, `어벤져스 (3)` → `어벤져스`). 붙여 쓴 숫자(`가족방2`)와 숫자뿐인 이름(`1004`)은 그대로 둡니다. 인원수가 이름 옆에 따로 표시되면 이름 끝의 숫자는 이름으로 봅니다(`1학년 3` + 25명).
 
-- 정확히 같은 이름이 하나이고 비슷한 이름이 함께 보이지 않으면 바로 엽니다. 둘 다 보이면(`가족`과 `가족 4`) 힌트로 하나로 좁혀지지 않는 한 멈춥니다. 인원수나 띄어쓰기가 다르면 목록을 더 내려 다른 후보가 없는지 확인하고, **하나뿐일 때만** 엽니다.
-- `가족 4`가 인원수가 아니라 이름 자체인 방은 구분할 수 없습니다. 그런 방이 있으면 이름을 `가족 4`로 적으세요.
-- 정확히 같은 이름의 다른 방이 목록 아래쪽에 있어 화면에 함께 보이지 않으면 알아채지 못합니다. 같은 이름의 방이 있다면 카카오톡에서 이름을 바꿔 구분하는 것이 가장 안전합니다.
+| 적은 이름 | 목록에 있는 방 | 결과 |
+|---|---|---|
+| `어벤져스 3` 또는 `어벤져스` | 어벤져스 (3명) | 보냄 |
+| `어벤져스 3` | 어벤져스 (5명) 하나뿐 | 보냄 (인원이 바뀐 것으로 봄) |
+| `가족 7` | 가족 (4명), 가족 (7명) | 7명 방에 보냄 |
+| `가족` | 가족 (4명), 가족 (7명) | 힌트로 하나가 정해지지 않으면 멈춤 |
+| `가족` | 가족 (4명), 1:1 친구 "가족" | 힌트로 하나가 정해지지 않으면 멈춤 |
+| `가족 4` | 1:1 친구 "가족"만 있음 | 멈춤 |
+| `가족` | 가족 모임, 가족방, 우리 가족 | 멈춤 |
+
+- 방을 연 뒤에는 제목을 인원수 없이 비교합니다. 이름이 겹치는 방 중에서 고른 경우에만 인원수까지 맞아야 합니다.
+- 이름이 그대로 맞는 방이 첫 화면에 하나뿐이면 바로 엽니다. **같은 이름의 다른 방이 목록 아래쪽에 있으면 알아채지 못하므로**, 그럴 때는 인원수까지 적거나 카카오톡에서 방 이름을 바꿔 구분하세요.
 
 ## 연속 답장
 

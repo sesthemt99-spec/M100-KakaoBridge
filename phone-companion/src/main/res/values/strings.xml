@@ -36,7 +36,7 @@
     <string name="slot_title">고정 선톡 방 (최대 3개)</string>
     <string name="slot_intro">워치에서 먼저 말을 걸 방입니다. 알림 답장이 가능하면 그것으로 보내고, 아니면 접근성 서비스가 카카오톡 화면을 열어 보냅니다. 카카오톡 채팅 목록에서 상단에 고정해 두세요.</string>
     <string name="slot_on">%1$d번 방 사용</string>
-    <string name="slot_name">방 이름 (단톡방은 뒤의 인원수를 빼고)</string>
+    <string name="slot_name">방 이름 (단톡방 인원수는 적어도, 빼도 됨)</string>
     <string name="slot_hint">힌트 (이름이 같은 방이 있을 때만): 인원수나 사람 이름, 쉼표로 구분</string>
     <string name="slot_save">저장</string>
     <string name="slot_test">전송 없이 시험</string>

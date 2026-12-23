@@ -2,7 +2,7 @@ package io.talkbridge.phone
 
 import io.talkbridge.core.ReplyResult
 import io.talkbridge.core.RoomName
-import io.talkbridge.core.RoomName.Match
+import io.talkbridge.core.RoomName.Grade
 import io.talkbridge.core.Slot
 
 /** 화면 요소 하나. 실제로는 AccessibilityNodeInfo, 테스트에서는 가짜 화면. 같은 요소는 equals 가 같아야 한다. */
@@ -78,11 +78,11 @@ class ChatDriver(private val ui: UiDevice) {
             note("카카오톡 화면을 읽음")
 
             step = Step.LIST; openList()
-            step = Step.FIND; val shown = openRoom(slot)
+            step = Step.FIND; val room = openRoom(slot)
 
             step = Step.ROOM
             val input = waitFor("입력창을 찾지 못했습니다", "noInput") { inputIn(it) }
-            checkTitle(slot, shown)
+            checkTitle(slot, room)
             if (input.text.isNotBlank() && !input.showingHint) stop("입력창에 쓰던 글이 있어 멈췄습니다", "draftExists")
             note("제목과 빈 입력창을 확인함")
             if (dryRun) { note("시험이라 여기서 끝냄. 아무것도 쓰지 않음"); return outcome(ReplyResult.OK) }
@@ -93,7 +93,7 @@ class ChatDriver(private val ui: UiDevice) {
                 waitFor("입력한 글을 확인하지 못했습니다", "noInput") { root -> inputIn(root)?.takeIf { it.text == text } }
                 step = Step.SEND
                 val button = waitFor("전송 버튼을 찾지 못했습니다", "noSendButton") { sendButtonIn(it) }
-                checkTitle(slot, shown)                   // 누르기 직전에 한 번 더
+                checkTitle(slot, room)                   // 누르기 직전에 한 번 더
                 if (look()?.let(::inputIn)?.text != text) stop("입력창 내용이 바뀌어 멈췄습니다", "noInput")
                 pressed = true
                 if (!button.click()) { pressed = false; stop("전송 버튼을 누를 수 없습니다", "noSendButton") }
@@ -192,100 +192,162 @@ class ChatDriver(private val ui: UiDevice) {
 
     // ── 3. 방 찾기 ───────────────────────────────────────────────
 
-    private class Row(val node: UiNode, val shown: String, val match: Match, val others: List<String>, var key: String = "")
+    /** [count] 는 이름과 같은 높이에 따로 표시된 인원수, 없으면 이름 끝에서 읽은 것. */
+    private class Row(val node: UiNode, val label: String, val grade: Grade, val count: Int?, val others: List<String>) {
+        /** 같은 줄인지 볼 때는 이름과 인원수만 쓴다. 시각, 마지막 메시지, 배지, 핀은 언제든 바뀐다. */
+        val id = "${RoomName.key(label)}|$count"
+        /** 다른 화면에서 본 같은 이름의 줄이 같은 방인지 가릴 때만 쓴다. */
+        val content = others.filter { t -> t.any(Char::isLetter) }.toSet()
+    }
+
+    /** 고른 방. [rivals] 는 이름이 겹치는 후보가 더 있었는지. */
+    private class Room(val label: String, val count: Int?, val rivals: Boolean)
+
+    private class Changed : Exception()
+
+    /** 찾는 동안 목록이 바뀌면 맨 위에서 다시 찾는다. [RETRIES] 번까지만 하고, 그래도 확정되지 않으면 들어가지 않는다. */
+    private fun openRoom(slot: Slot): Room {
+        for (attempt in 0..RETRIES) {
+            if (attempt > 0) {
+                note("목록이 바뀌어 다시 찾음 ($attempt/$RETRIES)")
+                pause(600)
+                for (i in 0..MAX_SCROLL + 1) { if (look()?.let(::bigList)?.scrollBackward() != true) break; pause(300) }
+            }
+            try { return findRoom(slot, last = attempt == RETRIES) } catch (_: Changed) {}
+        }
+        stop("채팅 목록이 계속 바뀌어 멈췄습니다. 잠시 뒤 다시 시도하세요", "listChanged")
+    }
 
     /**
-     * 방을 열고 목록에 보인 이름을 돌려준다.
-     * 정확히 같은 이름이 하나면 바로 연다. 인원수나 띄어쓰기가 다른 이름이거나 후보가 여럿이면
-     * 목록을 [MAX_SCROLL] 번 더 내려 다른 후보가 없는지 확인한 뒤 하나로 좁혀질 때만 연다.
+     * 첫 화면에서 이름(또는 인원수까지)이 그대로 맞는 줄이 하나뿐이면 바로 연다.
+     * 정규화해야 맞거나 후보가 여럿이면 목록을 더 내려 다른 후보를 모두 모은 뒤, 하나로 좁혀질 때만 연다.
      */
-    private fun openRoom(slot: Slot): String {
-        val seen = LinkedHashMap<String, Row>()
-        var scrolled = 0; var rowCount = 0
+    private fun findRoom(slot: Slot, last: Boolean): Room {
+        val seen = ArrayList<Row>()
+        var scrolled = 0; var moved = false
         while (true) {
-            val until = ui.now() + if (scrolled == 0) 3_000 else 0
-            var rows: List<Row>
-            while (true) {
-                val root = look()
-                rows = root?.let { rowsNamed(it, slot) }.orEmpty()
-                rowCount = maxOf(rowCount, root?.let(::bigList)?.children?.size ?: 0)
-                if (rows.isNotEmpty() || ui.now() >= until) { if (root == null && rows.isEmpty()) noWindow(); break }
-                pause()
+            val rows = settledRows(slot, wait = scrolled == 0)
+            if (scrolled == 0 && rows.size == 1 && rows[0].grade >= Grade.NAME) {
+                note("이름이 맞는 방 1개 (${rows[0].grade}, 인원수 ${if (rows[0].count == null) "표시 없음" else "표시 있음"})")
+                return click(rows[0], false)
             }
-            if (seen.isEmpty() && rows.size == 1 && rows[0].match == Match.EXACT) {
-                note("정확히 같은 이름 1개 (${scrolled}번 내림)")
-                return click(rows[0])
+            val before = seen.toList()
+            for (r in rows) {
+                val twin = before.filter { it.id == r.id }
+                if (twin.any { it.content == r.content }) continue       // 화면이 겹쳐 다시 보인 같은 줄
+                if (twin.isNotEmpty()) moved = true                      // 그 사이 새 메시지가 왔거나, 정말 다른 방이거나
+                seen += r
             }
-            rows.forEach { seen[it.key] = it }
             val list = look()?.let(::bigList)
             if (scrolled == MAX_SCROLL || list == null || !list.scrollForward()) break
             scrolled++
             pause(400)
         }
-        val exact = seen.values.count { it.match == Match.EXACT }
-        note("후보: 정확 $exact, 인원수·띄어쓰기 차이 ${seen.size - exact} (목록 ${scrolled}번 내림, 한 화면 ${rowCount}줄)")
+        note("후보 ${seen.size}개: ${seen.groupingBy { it.grade }.eachCount().entries.joinToString { "${it.key} ${it.value}" }.ifEmpty { "없음" }} (목록 ${scrolled}번 내림)")
+        if (moved && !last) throw Changed()
         if (seen.isEmpty()) stop("목록에서 '${slot.name}' 방을 찾지 못했습니다. 카톡에서 상단에 고정해 두세요", "roomNotFound")
-        val pick = seen.values.singleOrNull() ?: narrow(slot, seen.values.toList())
+        val pick = seen.singleOrNull() ?: narrow(slot, seen)
+        val rivals = seen.size > 1
 
-        // 목록을 다시 올려 가며 같은 줄을 찾는다
-        for (i in 0..scrolled) {
-            look()?.let { rowsNamed(it, slot) }?.firstOrNull { it.key == pick.key }?.let { return click(it) }
+        for (i in 0..scrolled) {                                          // 다시 올려 가며 같은 줄을 찾는다
+            val same = settledRows(slot, wait = false).filter { it.id == pick.id }
+            val hit = same.singleOrNull() ?: same.singleOrNull { it.content == pick.content }
+            if (hit != null) return click(hit, rivals)
             if (look()?.let(::bigList)?.scrollBackward() != true) break
             pause(400)
         }
-        stop("찾는 동안 채팅 목록이 바뀌어 멈췄습니다. 다시 시도하세요", "listChanged")
+        throw Changed()
     }
 
-    /** 후보가 여럿일 때만 힌트를 쓴다. 힌트가 가장 많이 맞는 방이 하나뿐이어야 한다. */
+    /** 두 번 이어 읽은 결과가 같을 때만 믿는다. 스크롤 중이거나 목록이 다시 그려지는 순간을 피한다. */
+    private fun settledRows(slot: Slot, wait: Boolean): List<Row> {
+        val begin = ui.now()
+        var before: List<String>? = null
+        while (true) {
+            val root = look()
+            val rows = root?.let { rowsNamed(it, slot) }
+            val ids = rows?.map { it.id }
+            // 첫 화면은 그려질 때까지 기다린다. 넘긴 화면에 후보가 없는 것은 정상이다.
+            if (rows != null && ids == before && (rows.isNotEmpty() || !wait || ui.now() - begin >= 3_000)) return rows
+            if (ui.now() - begin >= 4_000) { if (root == null) noWindow(); throw Changed() }
+            before = ids
+            pause()
+        }
+    }
+
+    /** 후보가 여럿일 때: 인원수까지 적었으면 그것이 맞는 하나, 아니면 힌트가 가장 많이 맞는 하나. 그 밖에는 고르지 않는다. */
     private fun narrow(slot: Slot, rows: List<Row>): Row {
+        rows.filter { it.grade == Grade.FULL }.let { if (it.size == 1) { note("적은 인원수까지 맞는 방 하나로 좁힘"); return it[0] } }
         val scores = rows.map { it to RoomName.hintScore(slot.hint, it.others) }
         val best = scores.maxOf { it.second }
         val top = scores.filter { it.second == best }
         if (best > 0 && top.size == 1) { note("힌트 ${best}개가 맞는 방 하나로 좁힘"); return top[0].first }
-        stop(if (slot.hint.isEmpty()) "이름이 같거나 비슷한 방이 ${rows.size}개라 멈췄습니다. 힌트를 적으세요"
-            else "방 ${rows.size}개가 힌트로도 하나로 좁혀지지 않아 멈췄습니다", "ambiguous")
+        stop("이름이 같거나 비슷한 방이 ${rows.size}개라 멈췄습니다. " +
+            if (slot.hint.isEmpty()) "인원수까지 적거나 힌트를 적으세요" else "인원수나 힌트로도 하나로 좁혀지지 않습니다", "ambiguous")
     }
 
-    private fun click(r: Row): String {
+    private fun click(r: Row, rivals: Boolean): Room {
         if (!r.node.click()) stop("방을 누를 수 없습니다", "roomNotFound")
-        return r.shown
+        return Room(r.label, r.count, rivals)
     }
 
     /** 방 이름은 그 줄의 맨 위 글이어야 한다. 마지막 메시지가 우연히 방 이름과 같은 줄을 고르지 않기 위해서다. */
     private fun rowsNamed(root: UiNode, slot: Slot): List<Row> {
         val found = LinkedHashMap<UiNode, Row>()
+        var countsShown = false
         for (n in root.walk()) {
             if (label(n).isEmpty() || n.scrollable || !inBigList(n, root.bottom)) continue
             val row = clickTarget(n)?.takeIf { !it.scrollable } ?: continue
             val others = row.walk().filter { it != n && it.text.isNotBlank() }.toList()
             if (n.text.isBlank() && others.isNotEmpty()) continue            // 설명(desc)은 글이 하나도 없는 줄에서만 이름으로 본다
             if (others.any { it.bottom <= n.top }) continue
-            val texts = others.map { it.text }
-            val m = RoomName.match(slot.name, label(n), texts)
-            if (m == Match.NONE || found[row]?.match == Match.EXACT) continue
-            found[row] = Row(row, label(n), m, texts)
+            val beside = if (NUMBER.matches(label(n))) null else countBeside(n, row)
+            if (beside != null) countsShown = true
+            val g = RoomName.grade(slot.name, label(n), beside)
+            if (g == Grade.NONE || (found[row]?.grade ?: Grade.NONE) >= g) continue
+            found[row] = Row(row, label(n), g, beside ?: RoomName.split(label(n)).second, others.map { it.text })
         }
-        // 내용까지 똑같은 두 줄이 한 화면에 있으면 서로 다른 방이다
-        val times = HashMap<String, Int>()
-        return found.values.onEach { r ->
-            val k = (listOf(r.shown) + r.others).joinToString("\u0000")
-            r.key = "$k#${times.merge(k, 1, Int::plus)}"
-        }.toList()
+        // 인원수를 적었는데, 다른 단톡방에는 보이는 인원수가 이 줄에만 없으면 이름이 같은 1:1 방이다
+        val group = RoomName.split(slot.name).second != null && countsShown
+        return found.values.filter { !(group && it.count == null) }
     }
+
+    /** 이름과 같은 높이, 오른쪽에 있는 숫자. 아랫줄의 안 읽은 메시지 배지와 구분한다. */
+    private fun countBeside(name: UiNode, row: UiNode): Int? = row.walk()
+        .filter { it != name && it.left > name.left && (it.top + it.bottom) / 2 in name.top..name.bottom }
+        .mapNotNull { NUMBER.matchEntire(label(it))?.groupValues?.get(1)?.toInt() }.firstOrNull()
 
     // ── 4~6. 방 확인, 입력, 전송 ─────────────────────────────────
 
-    /** 열린 방의 위쪽 제목이 설정한 이름, 그리고 목록에서 고른 줄과 맞는지. 목록 화면이면 통과하지 않는다. */
-    private fun checkTitle(slot: Slot, shown: String) {
-        waitFor("열린 방의 제목이 '${slot.name}'과 달라 멈췄습니다", "titleMismatch", 3_000) { root ->
-            val h = root.bottom
-            if (isList(root, true)) return@waitFor null
-            val head = root.walk().filter { it.bottom < h / 5 && !it.editable && !inBigList(it, h) && label(it).isNotEmpty() }.toList()
-            val texts = head.map { label(it) }
-            head.firstOrNull { n ->
-                val a = RoomName.split(label(n)).second; val b = RoomName.split(shown).second
-                RoomName.match(slot.name, label(n), texts) != Match.NONE && (a == null || b == null || a == b)
+    /**
+     * 열린 방의 위쪽 제목이 고른 방의 것인지. 인원수를 뺀 이름으로 비교한다.
+     * 이름이 겹치는 후보 중에서 고른 방이면 인원수도 어긋나지 않아야 한다.
+     * 제목 대신 참여자 이름이 보이는 방은, 힌트의 이름 두 개 이상이 모두 보일 때 인정한다.
+     */
+    private fun checkTitle(slot: Slot, room: Room) {
+        var heads = emptyList<String>()
+        val people = slot.hint.split(',', '，', '、').map(String::trim).filter { t -> t.any(Char::isLetter) }.distinct()
+        try {
+            waitFor("열린 방의 제목이 '${RoomName.normalizeRoomTitle(slot.name)}'과 달라 멈췄습니다", "titleMismatch", 3_000) { root ->
+                val h = root.bottom
+                if (isList(root, true)) return@waitFor null
+                val head = root.walk().filter { it.bottom < h / 4 && !it.editable && !inBigList(it, h) }.toList()
+                heads = head.flatMap { listOf(it.text, it.desc) }.filter { it.isNotBlank() }.distinct()
+                val title = head.firstOrNull { n -> listOf(n.text, n.desc).any { RoomName.titleMatches(slot.name, room.label, it) } }
+                when {
+                    title != null -> {
+                        val count = head.filter { it != title && it.left > title.left && (it.top + it.bottom) / 2 in title.top..title.bottom }
+                            .firstNotNullOfOrNull { NUMBER.matchEntire(label(it))?.groupValues?.get(1)?.toInt() } ?: RoomName.split(label(title)).second
+                        true.takeIf { !(room.rivals && count != null && room.count != null && count != room.count) }
+                    }
+                    people.size >= 2 && RoomName.hintScore(people.joinToString(","), heads) == people.size -> true
+                    else -> null
+                }
             }
+        } catch (e: Stop) {
+            if (e.result.code == "titleMismatch") note("위쪽 글 ${heads.size}개의 길이 ${heads.map { it.length }}, 정규화한 이름과 같은 글 ${heads.count { RoomName.titleMatches(slot.name, room.label, it) }}개" +
+                if (people.isEmpty()) "" else ", 힌트 ${RoomName.hintScore(people.joinToString(","), heads)}/${people.size}개 보임")
+            throw e
         }
     }
 
@@ -356,8 +418,10 @@ class ChatDriver(private val ui: UiDevice) {
     }
 
     companion object {
-        private const val TOTAL_MS = 40_000L
+        private const val TOTAL_MS = 45_000L
         private const val MAX_SCROLL = 4
+        private const val RETRIES = 2
+        private val NUMBER = Regex("""^\(?(\d{1,4})\)?\s*(명.*)?$""")
         /** "채팅", "채팅 탭", "채팅, 새 메시지 3개", "채팅 12", "Chats" … "채팅 설정"이나 "채팅방 만들기"는 아니다. */
         private val CHAT = Regex("""^(채팅|채팅방|채팅 목록|chats?|トーク|チャット|聊天)(\s*(탭|tab))?(\s*[,·(].*|\s+\d+.*|\s+(새|안|읽지|선택|new|unread|selected).*)?$""", RegexOption.IGNORE_CASE)
         private val OTHER_TABS = setOf("친구", "친구 탭", "오픈채팅", "오픈채팅 탭", "지금", "지금 탭", "쇼핑", "쇼핑 탭", "더보기", "더보기 탭", "Friends", "Open Chat", "Now", "Shopping", "More")
